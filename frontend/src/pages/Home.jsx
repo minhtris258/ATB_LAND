@@ -410,15 +410,14 @@ export default function Home() {
           </div>
 
           <div className="p-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-500">
+            <div className="mb-1.5 flex justify-between text-xs font-semibold text-slate-500">
               <span>{[item.district, item.city].filter(Boolean).join(', ')}</span>
               <span>{item.area} m²</span>
             </div>
             <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition group-hover:text-teal-700">
               {item.title}
             </h3>
-            <p className="mt-1 line-clamp-2 text-xs text-slate-500">{item.address}</p>
-
+            
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(item.amenities || []).slice(0, 3).map((am) => (
                 <span
@@ -434,9 +433,12 @@ export default function Home() {
 
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
           <span className="text-sm font-extrabold text-teal-700">{item.priceLabel}</span>
-          <span className="text-xs font-bold text-slate-700 group-hover:text-teal-700">
-            Xem chi tiết →
-          </span>
+          <button 
+            type="button"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-600 rounded-lg shadow-sm hover:bg-teal-700 active:scale-95 transition-all duration-200 cursor-pointer"
+          >
+            Xem chi tiết <span>→</span>
+          </button>
         </div>
       </article>
     );
@@ -624,7 +626,7 @@ export default function Home() {
               Đang tải danh sách phòng trọ &amp; căn hộ...
             </div>
           ) : rooms.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
               {rooms.map(renderCard)}
             </div>
           ) : (

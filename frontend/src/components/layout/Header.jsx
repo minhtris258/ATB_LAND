@@ -101,7 +101,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           {/* Logo ATB LAND */}
           <Link to="/" className="group flex items-center gap-2.5">
