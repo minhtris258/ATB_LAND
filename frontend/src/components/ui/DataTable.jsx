@@ -5,7 +5,12 @@ export default function DataTable({ columns, data = [], emptyText = 'Không có 
         <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-600">
           <tr>
             {columns.map((col, idx) => (
-              <th key={idx} className="px-6 py-3.5 font-semibold">
+              <th
+                key={col.header || idx}
+                className={`px-6 py-3.5 font-semibold whitespace-nowrap ${
+                  col.align === 'right' ? 'text-right' : 'text-left'
+                }`}
+              >
                 {col.header}
               </th>
             ))}
@@ -22,7 +27,12 @@ export default function DataTable({ columns, data = [], emptyText = 'Không có 
             data.map((row, rowIndex) => (
               <tr key={row._id || row.id || rowIndex} className="hover:bg-slate-50/80">
                 {columns.map((col, colIndex) => (
-                  <td key={colIndex} className="px-6 py-4 text-slate-700">
+                  <td
+                    key={col.header || colIndex}
+                    className={`px-6 py-4 text-slate-700 align-middle ${
+                      col.align === 'right' ? 'text-right' : 'text-left'
+                    }`}
+                  >
                     {col.render ? col.render(row) : row[col.accessor]}
                   </td>
                 ))}
