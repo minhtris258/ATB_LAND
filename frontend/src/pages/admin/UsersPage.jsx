@@ -10,6 +10,8 @@ import {
   UserCheck,
   Building2,
   User as UserIcon,
+  KeyRound,
+  X,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
@@ -41,9 +43,52 @@ const INITIAL_CREATE_FORM = {
   defaultProfitPercent: 10,
 };
 
+async function callUpdateRole(userId, role) {
+  if (typeof api.users?.updateRole === 'function') return api.users.updateRole(userId, role);
+  if (typeof api.users?.update === 'function') return api.users.update(userId, { role });
+  throw new Error('Thiếu phương thức cập nhật vai trò người dùng');
+}
+
+async function callUpdateStatus(userId, status) {
+  if (typeof api.users?.updateStatus === 'function') return api.users.updateStatus(userId, status);
+  if (typeof api.users?.update === 'function') return api.users.update(userId, { status });
+  throw new Error('Thiếu phương thức cập nhật trạng thái người dùng');
+}
+
+async function callVerifyHost(userId, isVerified) {
+  if (typeof api.users?.verifyHost === 'function') return api.users.verifyHost(userId, isVerified);
+  if (typeof api.users?.update === 'function') {
+    return api.users.update(userId, { 'hostProfile.isVerified': isVerified });
+  }
+  throw new Error('Thiếu phương thức xác thực Host');
+}
+
+async function callChangePassword(userId, newPassword) {
+  if (typeof api.users?.updatePassword === 'function') {
+    return api.users.updatePassword(userId, { password: newPassword });
+  }
+  if (typeof api.users?.changePassword === 'function') {
+    return api.users.changePassword(userId, { password: newPassword });
+  }
+  if (typeof api.users?.resetPassword === 'function') {
+    return api.users.resetPassword(userId, { password: newPassword });
+  }
+  if (typeof api.users?.update === 'function') {
+    return api.users.update(userId, { password: newPassword });
+  }
+  throw new Error('Thiếu phương thức đổi mật khẩu người dùng trên API');
+}
+
+async function callDeleteUser(userId) {
+  if (typeof api.users?.remove === 'function') return api.users.remove(userId);
+  if (typeof api.users?.delete === 'function') return api.users.delete(userId);
+  throw new Error('Thiếu phương thức xóa người dùng');
+}
+
 export default function UsersPage() {
   const { user: currentUser } = useAuth();
-  const currentAdminId = String(currentUser?.id || currentUser?._id || '');
+  const currentAdminId = String(currentUser?._id || currentUser?.id || '');
+  const currentAdminEmail = String(currentUser?.email || '').toLowerCase();
 
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -51,6 +96,12 @@ export default function UsersPage() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
+
+  // Modal đổi mật khẩu
+  const [passwordTargetUser, setPasswordTargetUser] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [toast, setToast] = useState(null);
@@ -60,24 +111,33 @@ export default function UsersPage() {
     setTimeout(() => setToast(null), 3500);
   }
 
+  function isCurrentAccount(row) {
+    const rowId = String(row?._id || row?.id || '');
+    const rowEmail = String(row?.email || '').toLowerCase();
+    return Boolean(
+      (currentAdminId && rowId === currentAdminId) ||
+        (currentAdminEmail && rowEmail === currentAdminEmail)
+    );
+  }
+
   const { data, loading, error, reload } = useAsyncData(async () => {
     const res = await api.users.getAll();
-    return res.data || [];
+    return Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
   }, []);
 
   const stats = useMemo(() => {
-    const list = data || [];
+    const list = Array.isArray(data) ? data : [];
     return {
       total: list.length,
-      admins: list.filter((u) => String(u.role).toUpperCase() === 'ADMIN').length,
-      hosts: list.filter((u) => String(u.role).toUpperCase() === 'HOST').length,
-      users: list.filter((u) => String(u.role).toUpperCase() === 'USER').length,
+      admins: list.filter((u) => String(u.role || '').toUpperCase() === 'ADMIN').length,
+      hosts: list.filter((u) => String(u.role || '').toUpperCase() === 'HOST').length,
+      users: list.filter((u) => String(u.role || '').toUpperCase() === 'GUEST').length,
     };
   }, [data]);
 
   const filteredUsers = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return (data || []).filter((u) => {
+    return (Array.isArray(data) ? data : []).filter((u) => {
       const role = String(u.role || 'USER').toUpperCase();
       const status = String(u.status || 'ACTIVE').toUpperCase();
       if (roleFilter !== 'ALL' && role !== roleFilter) return false;
@@ -116,85 +176,118 @@ export default function UsersPage() {
       setCreateForm(INITIAL_CREATE_FORM);
       setShowCreate(false);
       notify('Đã tạo tài khoản người dùng mới!');
-      reload();
+      await reload();
     } catch (err) {
-      notify(err.message || 'Lỗi tạo người dùng', true);
+      notify(err?.message || 'Lỗi tạo người dùng', true);
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleChangeRole(targetUser, nextRole) {
-    if (String(targetUser._id) === currentAdminId) {
+    const targetId = targetUser._id || targetUser.id;
+    if (!targetId) return;
+    if (isCurrentAccount(targetUser)) {
       notify('Không thể tự thay đổi vai trò của tài khoản đang đăng nhập.', true);
       return;
     }
-    setBusyId(targetUser._id);
+
+    setBusyId(String(targetId));
     try {
-      await api.users.updateRole(targetUser._id, nextRole);
-      notify(`Đã chuyển vai trò "${targetUser.fullName}" sang ${nextRole}`);
-      reload();
+      await callUpdateRole(targetId, nextRole);
+      notify(`Đã cập nhật vai trò "${targetUser.fullName}" thành ${nextRole}`);
+      await reload();
     } catch (err) {
-      notify(err.message || 'Lỗi cập nhật vai trò', true);
+      notify(err?.message || 'Lỗi cập nhật vai trò', true);
     } finally {
       setBusyId('');
     }
   }
 
   async function handleToggleStatus(targetUser) {
-    if (String(targetUser._id) === currentAdminId) {
+    const targetId = targetUser._id || targetUser.id;
+    if (!targetId) return;
+    if (isCurrentAccount(targetUser)) {
       notify('Không thể tự khóa tài khoản đang đăng nhập.', true);
       return;
     }
-    const nextStatus = targetUser.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
-    setBusyId(targetUser._id);
+
+    const currentStatus = String(targetUser.status || 'ACTIVE').toUpperCase();
+    const nextStatus = currentStatus === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+
+    setBusyId(String(targetId));
     try {
-      await api.users.updateStatus(targetUser._id, nextStatus);
+      await callUpdateStatus(targetId, nextStatus);
       notify(
         nextStatus === 'LOCKED'
           ? `Đã khóa tài khoản ${targetUser.fullName}`
           : `Đã mở khóa tài khoản ${targetUser.fullName}`
       );
-      reload();
+      await reload();
     } catch (err) {
-      notify(err.message || 'Lỗi đổi trạng thái tài khoản', true);
+      notify(err?.message || 'Lỗi đổi trạng thái tài khoản', true);
     } finally {
       setBusyId('');
     }
   }
 
   async function handleToggleVerifyHost(targetUser) {
-    const nextVerified = !targetUser.hostProfile?.isVerified;
-    setBusyId(targetUser._id);
+    const targetId = targetUser._id || targetUser.id;
+    if (!targetId) return;
+
+    const nextVerified = !Boolean(targetUser.hostProfile?.isVerified);
+    setBusyId(String(targetId));
     try {
-      await api.users.verifyHost(targetUser._id, nextVerified);
+      await callVerifyHost(targetId, nextVerified);
       notify(
         nextVerified
-          ? `Đã cấp huy hiệu Host xác thực cho ${targetUser.fullName}`
-          : `Đã gỡ trạng thái xác thực của ${targetUser.fullName}`
+          ? `Đã duyệt xác thực Host cho ${targetUser.fullName}`
+          : `Đã bỏ xác thực Host của ${targetUser.fullName}`
       );
-      reload();
+      await reload();
     } catch (err) {
-      notify(err.message || 'Lỗi cập nhật xác thực Host', true);
+      notify(err?.message || 'Lỗi cập nhật xác thực Host', true);
     } finally {
       setBusyId('');
     }
   }
 
+  async function handleSubmitPasswordChange(e) {
+    e.preventDefault();
+    if (!passwordTargetUser) return;
+    const targetId = passwordTargetUser._id || passwordTargetUser.id;
+    if (!targetId) return;
+
+    setSavingPassword(true);
+    try {
+      await callChangePassword(targetId, newPassword);
+      notify(`Đã đổi mật khẩu cho ${passwordTargetUser.fullName}`);
+      setPasswordTargetUser(null);
+      setNewPassword('');
+    } catch (err) {
+      notify(err?.message || 'Lỗi khi đổi mật khẩu', true);
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
   async function handleDeleteUser(targetUser) {
-    if (String(targetUser._id) === currentAdminId) {
+    const targetId = targetUser._id || targetUser.id;
+    if (!targetId) return;
+    if (isCurrentAccount(targetUser)) {
       notify('Không thể tự xóa tài khoản đang đăng nhập.', true);
       return;
     }
-    if (!window.confirm(`Xác nhận xóa vĩnh viễn tài khoản "${targetUser.fullName}"?`)) return;
 
-    setBusyId(targetUser._id);
+    if (!window.confirm(`Xác nhận xóa tài khoản "${targetUser.fullName}"?`)) return;
+
+    setBusyId(String(targetId));
     try {
-      await api.users.remove(targetUser._id);
+      await callDeleteUser(targetId);
       notify(`Đã xóa người dùng ${targetUser.fullName}`);
-      reload();
+      await reload();
     } catch (err) {
-      notify(err.message || 'Lỗi xóa người dùng', true);
+      notify(err?.message || 'Lỗi xóa người dùng', true);
     } finally {
       setBusyId('');
     }
@@ -204,11 +297,11 @@ export default function UsersPage() {
     {
       header: 'Người dùng',
       render: (row) => (
-        <div>
+        <div className="min-w-[200px]">
           <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
             <span>{row.fullName || 'Chưa cập nhật'}</span>
-            {String(row.role).toUpperCase() === 'HOST' && row.hostProfile?.isVerified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            {String(row.role || '').toUpperCase() === 'HOST' && row.hostProfile?.isVerified && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                 <ShieldCheck size={12} /> Xác thực
               </span>
             )}
@@ -226,17 +319,20 @@ export default function UsersPage() {
     {
       header: 'Vai trò',
       render: (row) => {
+        const rowId = String(row._id || row.id || '');
         const role = String(row.role || 'USER').toUpperCase();
         const meta = ROLE_META[role] || ROLE_META.USER;
+        const self = isCurrentAccount(row);
+
         return (
           <div className="space-y-1">
             <select
               value={role}
-              disabled={busyId === row._id || String(row._id) === currentAdminId}
+              disabled={busyId === rowId || self}
               onChange={(e) => handleChangeRole(row, e.target.value)}
               className={`rounded-lg border px-2.5 py-1 text-xs font-bold outline-none ${meta.badge}`}
             >
-              <option value="USER">USER (Khách)</option>
+              <option value="GUEST">GUEST (Khách)</option>
               <option value="HOST">HOST (Chủ cơ sở)</option>
               <option value="ADMIN">ADMIN (Quản trị)</option>
             </select>
@@ -255,7 +351,9 @@ export default function UsersPage() {
         const status = String(row.status || 'ACTIVE').toUpperCase();
         const meta = STATUS_META[status] || STATUS_META.ACTIVE;
         return (
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.badge}`}>
+          <span
+            className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${meta.badge}`}
+          >
             {meta.label}
           </span>
         );
@@ -264,25 +362,29 @@ export default function UsersPage() {
     {
       header: 'Ngày tạo',
       render: (row) => (
-        <span className="text-xs text-slate-600">
+        <span className="whitespace-nowrap text-xs text-slate-600">
           {row.createdAt ? formatDateVN(row.createdAt) : '—'}
         </span>
       ),
     },
     {
       header: 'Thao tác',
+      align: 'right',
       render: (row) => {
-        const isSelf = String(row._id) === currentAdminId;
-        const isHost = String(row.role).toUpperCase() === 'HOST';
-        const isLocked = String(row.status).toUpperCase() === 'LOCKED';
+        const rowId = String(row._id || row.id || '');
+        const self = isCurrentAccount(row);
+        const isHost = String(row.role || '').toUpperCase() === 'HOST';
+        const isLocked = String(row.status || '').toUpperCase() === 'LOCKED';
+        const isRowBusy = busyId === rowId;
 
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center justify-end gap-2">
             {isHost && (
               <Button
+                type="button"
                 variant={row.hostProfile?.isVerified ? 'secondary' : 'success'}
-                disabled={busyId === row._id}
-                className="px-2.5 py-1 text-xs"
+                disabled={isRowBusy}
+                className="h-8 w-[108px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
                 onClick={() => handleToggleVerifyHost(row)}
               >
                 <UserCheck size={13} />
@@ -291,9 +393,23 @@ export default function UsersPage() {
             )}
 
             <Button
+              type="button"
               variant="secondary"
-              disabled={busyId === row._id || isSelf}
-              className="px-2.5 py-1 text-xs"
+              disabled={isRowBusy}
+              className="h-8 w-[116px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
+              onClick={() => {
+                setPasswordTargetUser(row);
+                setNewPassword('');
+              }}
+            >
+              <KeyRound size={13} /> Đổi mật khẩu
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isRowBusy || self}
+              className="h-8 w-[84px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
               onClick={() => handleToggleStatus(row)}
             >
               {isLocked ? <Unlock size={13} /> : <Lock size={13} />}
@@ -301,9 +417,10 @@ export default function UsersPage() {
             </Button>
 
             <Button
+              type="button"
               variant="danger"
-              disabled={busyId === row._id || isSelf}
-              className="px-2.5 py-1 text-xs"
+              disabled={isRowBusy || self}
+              className="h-8 w-[74px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
               onClick={() => handleDeleteUser(row)}
             >
               <Trash2 size={13} /> Xóa
@@ -326,20 +443,73 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Header */}
+      {/* Modal Đổi mật khẩu */}
+      {passwordTargetUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <form
+            onSubmit={handleSubmitPasswordChange}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">Đổi mật khẩu tài khoản</h3>
+                <p className="text-xs text-slate-500">
+                  {passwordTargetUser.fullName} ({passwordTargetUser.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordTargetUser(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Mật khẩu mới (tối thiểu 6 ký tự) *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoFocus
+                placeholder="Nhập mật khẩu mới..."
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPasswordTargetUser(null)}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingPassword}>
+                {savingPassword ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý Người dùng &amp; Phân quyền</h1>
+          <h3 className="text-xl font-bold text-slate-900">Quản lý Người dùng &amp; Phân quyền</h3>
           <p className="text-sm text-slate-500">
             Quản lý tài khoản Khách hàng, Chủ cơ sở (Host) và Quản trị viên hệ thống ATB LAND
           </p>
         </div>
-        <Button onClick={() => setShowCreate((v) => !v)}>
+        <Button type="button" onClick={() => setShowCreate((v) => !v)}>
           <Plus size={16} /> Thêm tài khoản
         </Button>
       </div>
 
-      {/* Thống kê nhanh */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="Tổng người dùng"
@@ -354,7 +524,7 @@ export default function UsersPage() {
           icon={<Building2 size={20} />}
         />
         <StatCard
-          title="Khách hàng (User)"
+          title="Khách hàng (GUEST)"
           value={loading ? '...' : stats.users}
           subtitle="Người dùng đặt phòng & xem trọ"
           icon={<UserIcon size={20} />}
@@ -367,7 +537,6 @@ export default function UsersPage() {
         />
       </div>
 
-      {/* Form tạo tài khoản mới */}
       {showCreate && (
         <form
           onSubmit={handleCreateUser}
@@ -415,7 +584,7 @@ export default function UsersPage() {
               className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold"
             >
               <option value="HOST">HOST (Chủ cơ sở / Chủ trọ)</option>
-              <option value="USER">USER (Khách hàng)</option>
+              <option value="GUEST">GUEST (Khách hàng)</option>
               <option value="ADMIN">ADMIN (Quản trị viên)</option>
             </select>
 
@@ -440,7 +609,6 @@ export default function UsersPage() {
         </form>
       )}
 
-      {/* Thanh tìm kiếm & lọc */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
         <div className="relative min-w-[240px] flex-1">
           <Search
@@ -464,7 +632,7 @@ export default function UsersPage() {
             <option value="ALL">Tất cả vai trò</option>
             <option value="ADMIN">ADMIN</option>
             <option value="HOST">HOST</option>
-            <option value="USER">USER</option>
+            <option value="GUEST">GUEST</option>
           </select>
 
           <select
