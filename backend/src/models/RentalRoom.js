@@ -33,7 +33,6 @@ const rentalRoomSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     location: {
       city: { type: String, required: true },
-      district: { type: String, required: true },
       ward: { type: String, default: '' },
       addressDetail: { type: String, required: true },
       geo: {
@@ -70,7 +69,7 @@ const rentalRoomSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-rentalRoomSchema.index({ 'location.city': 1, 'location.district': 1, category: 1, status: 1, 'pricing.monthlyRent': 1 });
+rentalRoomSchema.index({ 'location.city': 1, category: 1, status: 1, 'pricing.monthlyRent': 1 });
 rentalRoomSchema.index({ amenityIds: 1 });
 rentalRoomSchema.index({ 'location.geo': '2dsphere' });
 

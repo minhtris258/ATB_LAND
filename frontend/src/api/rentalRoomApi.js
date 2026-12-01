@@ -5,8 +5,8 @@ export const rentalRoomApi = {
     return request('/rental-rooms', { params });
   },
   getMine() {
-    return request('/rental-rooms/mine').catch(() => request('/rental-rooms'));
-  },
+  return request('/rental-rooms/mine');
+},
   getDetail(idOrSlug) {
     return request(`/rental-rooms/${idOrSlug}`);
   },

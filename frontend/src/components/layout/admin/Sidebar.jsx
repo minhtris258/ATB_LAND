@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  Percent,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 
@@ -19,6 +20,8 @@ const MENU_ITEMS = [
   { label: 'Tiện ích & Dịch vụ', path: '/admin/amenities', icon: Sparkles },
   { label: 'Đặt phòng & Lịch hẹn', path: '/admin/bookings', icon: CalendarCheck },
   { label: 'Đánh giá & Phản hồi', path: '/admin/ratings', icon: Star },
+  { label: 'Tỷ suất % Lợi nhuận', path: '/admin/profit', icon: Percent },
+
 ];
 
 export default function Sidebar({

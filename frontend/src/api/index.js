@@ -8,6 +8,7 @@ export { bookingApi } from './bookingApi';
 export { ratingApi } from './ratingApi';
 export { mapApi } from './mapApi';
 export { uploadApi } from './uploadApi';
+export { settingApi } from './settingApi';
 
 import { authApi } from './authApi';
 import { amenityApi } from './amenityApi';
@@ -18,6 +19,7 @@ import { bookingApi } from './bookingApi';
 import { ratingApi } from './ratingApi';
 import { mapApi } from './mapApi';
 import { uploadApi } from './uploadApi';
+import { settingApi } from './settingApi';
 
 export const api = {
   auth: authApi,
@@ -29,6 +31,7 @@ export const api = {
   ratings: ratingApi,
   map: mapApi,
   upload: uploadApi,
+  settings: settingApi,
 };
 
 export default api;

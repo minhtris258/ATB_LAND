@@ -16,6 +16,21 @@ function toSlug(text) {
   );
 }
 
+export async function getMyRentalRooms(req, res) {
+  try {
+    const role = String(req.user?.role || '').toUpperCase();
+    const filter = role === 'ADMIN' ? {} : { hostId: req.user.userId };
+
+    const list = await RentalRoom.find(filter)
+      .populate('hostId', 'fullName phone hostProfile')
+      .populate('amenityIds', 'name slug icon group')
+      .sort({ createdAt: -1 });
+
+    res.json({ success: true, total: list.length, data: list });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
 /**
  * Lấy danh sách Phòng trọ & Căn hộ (populate sẵn icon + tên tiện ích từ bảng amenities)
  */

@@ -6,6 +6,7 @@ import {
   addRoomUnitToRoomType,
   addRatePackageToUnit,
   deleteRoomType,
+  updatePackageProfit,
 } from '../controllers/roomTypeController.js';
 import { authenticate, authorize } from '../middlewares/Auth.js';
 
@@ -40,6 +41,13 @@ router.post(
   authenticate,
   authorize('HOST', 'ADMIN'),
   addRatePackageToUnit
+);
+// Cập nhật % lợi nhuận riêng cho 1 gói giá
+router.patch(
+  '/room-types/:roomTypeId/units/:unitId/packages/:packageId/profit',
+  authenticate,
+  authorize('ADMIN'),
+  updatePackageProfit
 );
 
 export default router;
