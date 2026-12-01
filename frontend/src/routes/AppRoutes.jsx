@@ -10,6 +10,7 @@ import AmenitiesPage from '../pages/admin/AmenitiesPage';
 import BookingsPage from '../pages/admin/BookingsPage';
 import RatingsPage from '../pages/admin/RatingsPage';
 import ProfitManagementPage from '../pages/admin/ProfitManagementPage';
+import UsersPage from '../pages/admin/UsersPage';
 
 import HostLayout from '../layouts/HostLayout';
 import HostOverviewPage from '../pages/host/HostOverviewPage';
@@ -28,6 +29,7 @@ import UserLayout from '../layouts/UserLayout';
 import Home from '../pages/Home';
 import RoomsPage from '../pages/RoomsPage';
 import GuesthousesPage from '../pages/GuesthousesPage';
+import ListingDetailPage from '../pages/ListingDetailPage';
 
 
 export default function AppRoutes() {
@@ -41,6 +43,8 @@ export default function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/register-enterprise" element={<RegisterEnterprisePage />} />
+        <Route path="/phong-tro/:slug" element={<ListingDetailPage />} />
+        <Route path="/nha-nghi/:slug" element={<ListingDetailPage />} />
       </Route>
 
 
@@ -48,6 +52,7 @@ export default function AppRoutes() {
       <Route element={<AdminRoute />}>
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="users" element={<UsersPage />} />
           <Route path="accommodations" element={<AccommodationsPage />} />
           <Route path="rental-rooms" element={<RentalRoomsPage />} />
           <Route path="amenities" element={<AmenitiesPage />} />

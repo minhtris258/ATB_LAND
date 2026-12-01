@@ -3,6 +3,15 @@ import Room from '../models/Room.js';
 import Booking from '../models/Booking.js';
 import { checkRoomAvailability } from '../services/availabilityService.js';
 import { applyProfitMarkup, resolveProfitPercent } from '../utils/pricingHelper.js';
+import {
+  getBookingIntervalsForDate,
+  isOverlapping,
+  toLocalDateStr,
+  parseTimeToMinutes,
+  buildDateTime,
+} from './availabilityController.js';
+
+export { getHourlyAvailability, getBookingIntervalsForDate, isOverlapping } from './availabilityController.js';
 
 function generateBookingCode() {
   const year = new Date().getFullYear();
@@ -10,32 +19,109 @@ function generateBookingCode() {
   return `ATB-${year}-${rand}`;
 }
 
-function calculateDurationUnits(billingUnit, checkIn, checkOut, explicitUnits) {
-  if (explicitUnits && Number(explicitUnits) > 0) {
-    return Number(explicitUnits);
+function enumerateDateStrings(checkIn, checkOut) {
+  const result = [];
+  const cursor = new Date(`${toLocalDateStr(checkIn)}T00:00:00`);
+  const end = new Date(`${toLocalDateStr(checkOut)}T00:00:00`);
+  while (cursor < end) {
+    result.push(toLocalDateStr(cursor));
+    cursor.setDate(cursor.getDate() + 1);
   }
-  const diffMs = Math.max(0, checkOut - checkIn);
-  if (billingUnit === 'HOUR') {
-    return Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
-  }
-  if (billingUnit === 'MONTH') {
-    const days = diffMs / (1000 * 60 * 60 * 24);
-    return Math.max(1, Math.ceil(days / 30));
-  }
-  // Mặc định NIGHT
-  return Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+  return result.length > 0 ? result : [toLocalDateStr(checkIn)];
 }
 
 /**
- * Kiểm tra quỹ phòng trống theo khoảng ngày (theo từng hạng phòng roomId, phòng roomUnitId hoặc cả cơ sở)
+ * Kiểm tra xung đột lịch đặt phòng trên cùng roomUnitId giữa DAILY, OVERNIGHT (19:00 -> 12:00) và HOURLY (combo 2h, 4h...)
  */
+async function validateUnitScheduleConflict({
+  accommodationId,
+  roomUnitId,
+  mode,
+  hourlyBooking,
+  overnightOrDailyBooking,
+  accPricing = {},
+}) {
+  const existingBookings = await Booking.find({
+    accommodationId,
+    roomUnitId,
+    bookingType: 'STAY',
+    status: { $nin: ['CANCELLED', 'REJECTED', 'EXPIRED'] },
+  }).lean();
+
+  if (existingBookings.length === 0) return null;
+
+  // 1. Combo theo giờ (HOURLY)
+  if (mode === 'HOURLY') {
+    const dateStr = toLocalDateStr(hourlyBooking.bookingDate);
+    const startMin = parseTimeToMinutes(hourlyBooking.checkInTime, 0);
+    const durationHrs = Math.max(1, Number(hourlyBooking.durationHours || 2));
+
+    const reqStart = buildDateTime(dateStr, startMin);
+    const reqEnd = new Date(reqStart.getTime() + durationHrs * 60 * 60 * 1000);
+
+    const intervals = existingBookings.flatMap((b) =>
+      getBookingIntervalsForDate(b, dateStr, accPricing)
+    );
+    if (intervals.some((iv) => iv.reason === 'DAILY')) {
+      return 'Ngày này phòng đã có khách thuê combo ngày, không thể thuê theo giờ.';
+    }
+    const conflict = intervals.find((iv) => isOverlapping(reqStart, reqEnd, iv.start, iv.end));
+    if (conflict) {
+      return conflict.reason === 'OVERNIGHT'
+        ? `Khung giờ bạn chọn trùng với lịch combo qua đêm (${accPricing.overnightCheckInTime || '19:00'} - ${accPricing.overnightCheckOutTime || '12:00'}). Vui lòng chọn giờ trống khác.`
+        : 'Khung giờ bạn chọn đã có khách đặt trước. Vui lòng chọn khung giờ trống khác.';
+    }
+    return null;
+  }
+
+  // 2. Combo qua đêm (OVERNIGHT: 19:00 -> 12:00 hôm sau)
+  if (mode === 'OVERNIGHT') {
+    const nights = enumerateDateStrings(
+      overnightOrDailyBooking.checkInDate,
+      overnightOrDailyBooking.checkOutDate
+    );
+    const nightStartMin = parseTimeToMinutes(accPricing.overnightCheckInTime || '19:00', 19 * 60);
+
+    for (const dateStr of nights) {
+      const intervals = existingBookings.flatMap((b) =>
+        getBookingIntervalsForDate(b, dateStr, accPricing)
+      );
+      if (intervals.some((iv) => iv.reason === 'DAILY')) {
+        return `Ngày ${dateStr} phòng đã có khách thuê combo ngày.`;
+      }
+      const nightStart = buildDateTime(dateStr, nightStartMin);
+      const nightEnd = buildDateTime(dateStr, 24 * 60);
+      if (intervals.some((iv) => isOverlapping(nightStart, nightEnd, iv.start, iv.end))) {
+        return `Đêm ${dateStr} đã có lịch đặt trùng khung giờ qua đêm.`;
+      }
+    }
+    return null;
+  }
+
+  // 3. Combo theo ngày (DAILY)
+  const stayDates = enumerateDateStrings(
+    overnightOrDailyBooking.checkInDate,
+    overnightOrDailyBooking.checkOutDate
+  );
+  for (const dateStr of stayDates) {
+    const intervals = existingBookings.flatMap((b) =>
+      getBookingIntervalsForDate(b, dateStr, accPricing)
+    );
+    if (intervals.length > 0) {
+      return `Ngày ${dateStr} phòng đã có khách đặt (${intervals[0].reason}), không thể ghép combo ngày.`;
+    }
+  }
+  return null;
+}
+
 export async function getAvailability(req, res) {
   try {
     const { accommodationId, roomId, roomUnitId, checkInDate, checkOutDate } = req.query;
     if ((!accommodationId && !roomId) || !checkInDate || !checkOutDate) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Thiếu thông tin cơ sở/hạng phòng hoặc ngày nhận/trả phòng.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Thiếu thông tin cơ sở/hạng phòng hoặc ngày nhận/trả phòng.',
+      });
     }
     const result = await checkRoomAvailability({
       accommodationId,
@@ -50,10 +136,6 @@ export async function getAvailability(req, res) {
   }
 }
 
-/**
- * Tạo đơn Đặt lịch xem phòng trọ (VIEWING) hoặc Đặt phòng KS/Resort theo:
- * roomId (hạng phòng) + roomUnitId (phòng cụ thể) + ratePackageId (gói giá & dịch vụ kèm theo)
- */
 export async function createBooking(req, res) {
   try {
     const {
@@ -62,7 +144,7 @@ export async function createBooking(req, res) {
       roomId,
       roomUnitId,
       ratePackageId,
-      stayBookingMode, // 'HOURLY' | 'OVERNIGHT' | 'DAILY'
+      stayBookingMode,
       guestInfo,
       viewingSchedule,
       hourlyBooking,
@@ -95,25 +177,57 @@ export async function createBooking(req, res) {
     // Nhánh 2: Đặt lưu trú Hotel / Resort / Homestay (STAY)
     const accommodation = await Accommodation.findById(accommodationId);
     if (!accommodation || accommodation.status !== 'ACTIVE') {
-      return res.status(404).json({ success: false, message: 'Cơ sở lưu trú không tồn tại hoặc tạm ngưng.' });
+      return res
+        .status(404)
+        .json({ success: false, message: 'Cơ sở lưu trú không tồn tại hoặc tạm ngưng.' });
     }
 
-    if (!roomId || !roomUnitId || !ratePackageId) {
+    if (!roomId || !roomUnitId) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng chọn hạng phòng, phòng cụ thể và gói giá.',
+        message: 'Vui lòng chọn hạng phòng và phòng cụ thể.',
       });
     }
 
     const roomTypeDoc = await Room.findOne({ _id: roomId, accommodationId, status: 'ACTIVE' });
     const roomUnit = roomTypeDoc?.roomUnits.id(roomUnitId);
-    const ratePackage = roomUnit?.ratePackages.id(ratePackageId);
 
-    if (!roomTypeDoc || !roomUnit || roomUnit.status !== 'AVAILABLE' || !ratePackage || !ratePackage.isActive) {
-      return res.status(404).json({ success: false, message: 'Phòng hoặc gói giá không khả dụng.' });
+    if (!roomTypeDoc || !roomUnit || roomUnit.status !== 'AVAILABLE') {
+      return res.status(404).json({ success: false, message: 'Phòng không khả dụng.' });
     }
 
-    const mode = (stayBookingMode || ratePackage.bookingMode || 'OVERNIGHT').toUpperCase();
+    let ratePackage = ratePackageId ? roomUnit.ratePackages.id(ratePackageId) : null;
+    let mode = (stayBookingMode || ratePackage?.bookingMode || 'OVERNIGHT').toUpperCase();
+
+    // Nếu người dùng chọn 2 ngày khác nhau -> tự động ghép sang combo DAILY
+    if (overnightOrDailyBooking?.checkInDate && overnightOrDailyBooking?.checkOutDate) {
+      const ciStr = toLocalDateStr(overnightOrDailyBooking.checkInDate);
+      const coStr = toLocalDateStr(overnightOrDailyBooking.checkOutDate);
+      const diffDays = Math.round(
+        (new Date(`${coStr}T00:00:00`) - new Date(`${ciStr}T00:00:00`)) / (1000 * 60 * 60 * 24)
+      );
+
+      if (diffDays >= 2 || mode === 'DAILY') {
+        mode = 'DAILY';
+        if (!ratePackage || ratePackage.bookingMode !== 'DAILY') {
+          const dailyPkg = roomUnit.ratePackages.find(
+            (p) => p.isActive !== false && p.bookingMode === 'DAILY'
+          );
+          if (dailyPkg) ratePackage = dailyPkg;
+        }
+      }
+    }
+
+    if (!ratePackage) {
+      ratePackage =
+        roomUnit.ratePackages.find((p) => p.isActive !== false && p.bookingMode === mode) ||
+        roomUnit.ratePackages.find((p) => p.isActive !== false);
+    }
+
+    if (!ratePackage || !ratePackage.isActive) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy gói/combo giá phù hợp.' });
+    }
+
     const profitPercent = resolveProfitPercent(ratePackage, accommodation);
     const { customerPrice: customerUnitPrice } = applyProfitMarkup(ratePackage.price, profitPercent);
 
@@ -145,14 +259,30 @@ export async function createBooking(req, res) {
       if (!hourlyBooking?.bookingDate || !hourlyBooking?.checkInTime) {
         return res.status(400).json({
           success: false,
-          message: 'Vui lòng nhập ngày và giờ nhận phòng theo giờ.',
+          message: 'Vui lòng chọn ngày và giờ nhận phòng cho combo theo giờ.',
         });
       }
 
       const baseHours = Math.max(1, Number(ratePackage.baseHours || ratePackage.minHours || 2));
+      const durationHours = Math.max(baseHours, Number(hourlyBooking.durationHours || baseHours));
+
+      const conflictMessage = await validateUnitScheduleConflict({
+        accommodationId: accommodation._id,
+        roomUnitId: roomUnit._id,
+        mode: 'HOURLY',
+        hourlyBooking: {
+          bookingDate: hourlyBooking.bookingDate,
+          checkInTime: hourlyBooking.checkInTime,
+          durationHours,
+        },
+        accPricing: accommodation.pricing,
+      });
+      if (conflictMessage) {
+        return res.status(409).json({ success: false, message: conflictMessage });
+      }
+
       const basePrice = Math.max(0, Number(ratePackage.price || 0));
       const extraHourPrice = Math.max(0, Number(ratePackage.extraHourPrice || 0));
-      const durationHours = Math.max(baseHours, Number(hourlyBooking.durationHours || baseHours));
       const roomQuantity = Math.max(1, Number(hourlyBooking.roomQuantity || 1));
       const extraHours = Math.max(0, durationHours - baseHours);
 
@@ -185,16 +315,19 @@ export async function createBooking(req, res) {
         estimatedTotal: customerTotal,
       };
     } else {
-      // OVERNIGHT hoặc DAILY
-      if (!overnightOrDailyBooking?.checkInDate || !overnightOrDailyBooking?.checkOutDate) {
+      // OVERNIGHT (mặc định 19:00 -> 12:00 hôm sau) hoặc DAILY (combo ngày)
+      if (!overnightOrDailyBooking?.checkInDate) {
         return res.status(400).json({
           success: false,
-          message: 'Vui lòng chọn ngày nhận và trả phòng.',
+          message: 'Vui lòng chọn ngày nhận phòng.',
         });
       }
 
       const checkIn = new Date(overnightOrDailyBooking.checkInDate);
-      const checkOut = new Date(overnightOrDailyBooking.checkOutDate);
+      const checkOut = overnightOrDailyBooking.checkOutDate
+        ? new Date(overnightOrDailyBooking.checkOutDate)
+        : new Date(checkIn.getTime() + 24 * 60 * 60 * 1000);
+
       if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime()) || checkOut <= checkIn) {
         return res.status(400).json({
           success: false,
@@ -202,22 +335,19 @@ export async function createBooking(req, res) {
         });
       }
 
-      const availability = await checkRoomAvailability({
+      const normalizedStayMode = mode === 'DAILY' ? 'DAILY' : 'OVERNIGHT';
+      const conflictMessage = await validateUnitScheduleConflict({
         accommodationId: accommodation._id,
-        roomId: roomTypeDoc._id,
         roomUnitId: roomUnit._id,
-        checkInDate: checkIn,
-        checkOutDate: checkOut,
+        mode: normalizedStayMode,
+        overnightOrDailyBooking: { checkInDate: checkIn, checkOutDate: checkOut },
+        accPricing: accommodation.pricing,
       });
-
-      const roomQuantity = Math.max(1, Number(overnightOrDailyBooking.roomQuantity || 1));
-      if (!availability.available || availability.remaining < roomQuantity) {
-        return res.status(409).json({
-          success: false,
-          message: `Phòng ${roomUnit.roomNumber} đã có lịch đặt trùng trong khoảng ngày này.`,
-        });
+      if (conflictMessage) {
+        return res.status(409).json({ success: false, message: conflictMessage });
       }
 
+      const roomQuantity = Math.max(1, Number(overnightOrDailyBooking.roomQuantity || 1));
       const totalUnits = Math.max(1, Math.round((checkOut - checkIn) / (1000 * 60 * 60 * 24)));
       const rawHostSubtotal = totalUnits * roomQuantity * Number(ratePackage.price || 0);
       const {
@@ -234,7 +364,7 @@ export async function createBooking(req, res) {
       };
 
       bookingData.overnightOrDailyBooking = {
-        stayMode: mode === 'DAILY' ? 'DAILY' : 'OVERNIGHT',
+        stayMode: normalizedStayMode,
         checkInDate: checkIn,
         checkOutDate: checkOut,
         totalUnits,
@@ -252,16 +382,13 @@ export async function createBooking(req, res) {
   }
 }
 
-/**
- * Tra cứu lịch đã đặt (populate cơ sở lưu trú + hạng phòng)
- */
 export async function getBookings(req, res) {
   try {
     const filter = {};
     if (req.query.phone) {
       filter['guestInfo.phone'] = String(req.query.phone).trim();
     } else if (req.user?.role === 'ADMIN') {
-      // Admin lấy toàn bộ đơn đặt phòng để thống kê doanh thu & lợi nhuận
+      // Admin lấy toàn bộ
     } else if (req.user) {
       filter.guestId = req.user.userId;
     } else {

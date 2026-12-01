@@ -29,7 +29,7 @@ export default function AdminRoute() {
 
   const role = String(currentUser.role || '').toUpperCase();
   if (role !== 'ADMIN') {
-    return <Navigate to={role === 'HOST' ? '/host/dashboard' : '/'} replace />;
+    return <Navigate to={role === 'HOST' ? '/host' : '/'} replace />;
   }
 
   return <Outlet />;

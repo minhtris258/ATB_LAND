@@ -266,3 +266,148 @@ export async function updatePackageProfit(req, res) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
+/**
+ * PATCH /api/room-types/:roomTypeId/units/:unitId/packages/:packageId
+ * Cập nhật thông tin gói giá (tên, chế độ đặt, giá gốc, số giờ cơ bản, phụ thu giờ thêm, dịch vụ kèm theo)
+ */
+export async function updateRatePackageInUnit(req, res) {
+  try {
+    const { roomTypeId, unitId, packageId } = req.params;
+    const roomTypeDoc = await Room.findById(roomTypeId);
+    if (!roomTypeDoc) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hạng phòng.' });
+    }
+
+    const accommodation = await Accommodation.findById(roomTypeDoc.accommodationId);
+    if (!accommodation) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
+    }
+
+    if (req.user.role !== 'ADMIN' && accommodation.hostId.toString() !== req.user.userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền chỉnh sửa gói giá phòng này.',
+      });
+    }
+
+    const unit = roomTypeDoc.roomUnits.id(unitId);
+    if (!unit) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy phòng cụ thể trong hạng phòng.',
+      });
+    }
+
+    const pkg = unit.ratePackages.id(packageId);
+    if (!pkg) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy gói giá.' });
+    }
+
+    const {
+      name,
+      bookingMode,
+      baseHours,
+      minHours,
+      price,
+      extraHourPrice,
+      includedServices,
+      cancellationPolicy,
+      isActive,
+      isDefault,
+      profitPercent,
+    } = req.body;
+
+    if (name !== undefined) pkg.name = String(name).trim();
+    if (bookingMode !== undefined) pkg.bookingMode = String(bookingMode).toUpperCase();
+    if (baseHours !== undefined || minHours !== undefined) {
+      const hoursVal = Number(baseHours ?? minHours ?? 2);
+      pkg.minHours = hoursVal;
+      pkg.baseHours = hoursVal;
+    }
+    if (price !== undefined) pkg.price = Number(price);
+    if (extraHourPrice !== undefined) pkg.extraHourPrice = Number(extraHourPrice);
+    if (includedServices !== undefined) pkg.includedServices = includedServices;
+    if (cancellationPolicy !== undefined) pkg.cancellationPolicy = cancellationPolicy;
+    if (isActive !== undefined) pkg.isActive = Boolean(isActive);
+    if (isDefault !== undefined) pkg.isDefault = Boolean(isDefault);
+    if (profitPercent !== undefined && req.user.role === 'ADMIN') {
+      pkg.profitPercent =
+        profitPercent === '' || profitPercent === null ? null : Number(profitPercent);
+    }
+
+    await roomTypeDoc.save();
+    await syncAccommodationMetrics(roomTypeDoc.accommodationId);
+
+    const updated = await Room.findById(roomTypeId)
+      .populate('amenityIds', 'name slug icon group')
+      .populate('roomUnits.ratePackages.includedAmenityIds', 'name slug icon group');
+
+    const enriched = enrichRoomWithCustomerPrices(updated, accommodation);
+    res.json({ success: true, data: enriched });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * DELETE /api/room-types/:roomTypeId/units/:unitId/packages/:packageId
+ * Xóa gói giá khỏi phòng cụ thể
+ */
+export async function deleteRatePackageFromUnit(req, res) {
+  try {
+    const { roomTypeId, unitId, packageId } = req.params;
+    const roomTypeDoc = await Room.findById(roomTypeId);
+    if (!roomTypeDoc) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hạng phòng.' });
+    }
+
+    const accommodation = await Accommodation.findById(roomTypeDoc.accommodationId);
+    if (!accommodation) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
+    }
+
+    if (req.user.role !== 'ADMIN' && accommodation.hostId.toString() !== req.user.userId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền xóa gói giá phòng này.',
+      });
+    }
+
+    const unit = roomTypeDoc.roomUnits.id(unitId);
+    if (!unit) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy phòng cụ thể trong hạng phòng.',
+      });
+    }
+
+    const pkg = unit.ratePackages.id(packageId);
+    if (!pkg) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy gói giá.' });
+    }
+
+    pkg.deleteOne();
+    await roomTypeDoc.save();
+    await syncAccommodationMetrics(roomTypeDoc.accommodationId);
+
+    res.json({ success: true, message: 'Đã xóa gói giá thành công.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+function normalizeRatePackagePayload(raw = {}) {
+  const mode = String(raw.bookingMode || 'OVERNIGHT').toUpperCase();
+  const baseHours = Math.max(1, Number(raw.baseHours ?? raw.minHours ?? 2));
+  return {
+    ...raw,
+    name: String(raw.name || '').trim(),
+    bookingMode: mode,
+    baseHours: mode === 'HOURLY' ? baseHours : 2,
+    minHours: mode === 'HOURLY' ? baseHours : 2,
+    extraHourPrice: mode === 'HOURLY' ? Math.max(0, Number(raw.extraHourPrice || 0)) : 0,
+    overnightStartTime: raw.overnightStartTime || '19:00',
+    overnightEndTime: raw.overnightEndTime || '12:00',
+    minDays: mode === 'DAILY' ? Math.max(1, Number(raw.minDays || 1)) : 1,
+    price: Math.max(0, Number(raw.price || 0)),
+  };
+}

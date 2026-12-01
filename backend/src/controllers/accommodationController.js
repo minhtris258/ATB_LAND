@@ -357,17 +357,83 @@ export async function reportAccommodation(req, res) {
 /**
  * Admin duyệt hoặc thay đổi trạng thái tin đăng
  */
-export async function updateAccommodationStatus(req, res) {
+export async function updateAccommodation(req, res) {
   try {
-    const { status } = req.body;
-    const updated = await Accommodation.findByIdAndUpdate(
-      req.params.id,
-      { status, lastConfirmedAt: new Date() },
-      { new: true }
-    );
-    if (!updated) {
+    const item = await Accommodation.findById(req.params.id);
+    if (!item) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
     }
+
+    const role = String(req.user?.role || '').toUpperCase();
+    if (role !== 'ADMIN' && item.hostId.toString() !== req.user.userId) {
+      return res
+        .status(403)
+        .json({ success: false, message: 'Bạn không có quyền chỉnh sửa cơ sở này.' });
+    }
+
+    const {
+      title,
+      category,
+      description,
+      location,
+      pricing,
+      specs,
+      amenityIds,
+      media,
+      checkInTypes,
+      checkInInstruction,
+      status,
+    } = req.body;
+
+    if (title !== undefined) item.title = String(title).trim();
+    if (category !== undefined) item.category = String(category).trim().toUpperCase();
+    if (description !== undefined) item.description = String(description).trim();
+
+    if (location && typeof location === 'object') {
+      item.location = {
+        ...(item.location?.toObject ? item.location.toObject() : item.location || {}),
+        ...location,
+      };
+    }
+
+    if (pricing && typeof pricing === 'object') {
+      const nextPricing = {
+        ...(item.pricing?.toObject ? item.pricing.toObject() : item.pricing || {}),
+        ...pricing,
+      };
+      // Chỉ Admin mới được thay đổi % lợi nhuận của cơ sở
+      if (role !== 'ADMIN') {
+        nextPricing.defaultProfitPercent = item.pricing?.defaultProfitPercent ?? 10;
+      }
+      item.pricing = nextPricing;
+    }
+
+    if (specs && typeof specs === 'object') {
+      item.specs = {
+        ...(item.specs?.toObject ? item.specs.toObject() : item.specs || {}),
+        ...specs,
+      };
+    }
+
+    if (Array.isArray(checkInTypes) && checkInTypes.length > 0) {
+      item.checkInTypes = checkInTypes.map((t) => String(t).trim().toUpperCase());
+    }
+    if (checkInInstruction !== undefined) {
+      item.checkInInstruction = String(checkInInstruction).trim();
+    }
+    if (Array.isArray(amenityIds)) item.amenityIds = amenityIds;
+    if (Array.isArray(media)) item.media = media;
+    if (status !== undefined && role === 'ADMIN') {
+      item.status = String(status).trim().toUpperCase();
+    }
+
+    item.lastConfirmedAt = new Date();
+    await item.save();
+
+    const updated = await Accommodation.findById(item._id)
+      .populate('hostId', 'fullName phone hostProfile')
+      .populate('amenityIds', 'name slug icon group');
+
     res.json({ success: true, data: updated });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -432,5 +498,21 @@ export async function bulkUpdateAccommodationProfit(req, res) {
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+}
+export async function updateAccommodationStatus(req, res) {
+  try {
+    const { status } = req.body;
+    const updated = await Accommodation.findByIdAndUpdate(
+      req.params.id,
+      { status, lastConfirmedAt: new Date() },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
+    }
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
   }
 }
