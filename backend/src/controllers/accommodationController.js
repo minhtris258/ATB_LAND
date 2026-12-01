@@ -1,11 +1,13 @@
 import mongoose from 'mongoose';
 import Accommodation from '../models/Accommodation.js';
 import Room from '../models/Room.js';
-import { applyProfitMarkup, enrichRoomWithCustomerPrices } from '../utils/pricingHelper.js';
+import User from '../models/User.js';
+import SystemSetting from '../models/SystemSetting.js';
+import { enrichRoomWithCustomerPrices } from '../utils/pricingHelper.js';
 
 function toSlug(text) {
   return (
-    text
+    String(text || '')
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -17,18 +19,55 @@ function toSlug(text) {
     Date.now().toString().slice(-5)
   );
 }
+export async function getMyAccommodations(req, res) {
+  try {
+    const role = String(req.user?.role || '').toUpperCase();
+    const filter = role === 'ADMIN' ? {} : { hostId: req.user.userId };
 
+    const list = await Accommodation.find(filter)
+      .populate('hostId', 'fullName phone hostProfile')
+      .populate('amenityIds', 'name slug icon group')
+      .sort({ createdAt: -1 });
+
+    res.json({ success: true, total: list.length, data: list });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
 /**
  * Lấy danh sách & Lọc cơ sở lưu trú theo category, roomType (hạng phòng đang có),
- * thành phố, quận/huyện, khoảng giá, amenityIds và sắp xếp
+ * thành phố, quận/huyện, khoảng giá, amenityIds, checkInType và sắp xếp
  */
 export async function getAccommodations(req, res) {
   try {
-    const { category, roomType, city, district, priceRange, amenityIds, checkInType, sortBy } = req.query;
-    const filter = { status: 'ACTIVE' };
+    const {
+      category,
+      roomType,
+      city,
+      district,
+      priceRange,
+      amenityIds,
+      checkInType,
+      sortBy,
+      includeInactive,
+      status,
+    } = req.query;
+
+    const isAdminRequest =
+      String(includeInactive).toLowerCase() === 'true' &&
+      String(req.user?.role || '').toUpperCase() === 'ADMIN';
+
+    const filter = {};
+    if (isAdminRequest) {
+      if (status && status !== 'ALL') {
+        filter.status = String(status).trim().toUpperCase();
+      }
+    } else {
+      filter.status = 'ACTIVE';
+    }
 
     if (category && category !== 'ALL') {
-      filter.category = category;
+      filter.category = String(category).trim().toUpperCase();
     }
 
     if (city && city !== 'ALL') filter['location.city'] = city;
@@ -43,11 +82,16 @@ export async function getAccommodations(req, res) {
         filter.checkInTypes = { $in: types };
       }
     }
+
     // Lọc theo khoảng giá đêm (khớp với schema Accommodation: pricing.minNightlyPrice)
     if (priceRange && priceRange !== 'ALL') {
       if (priceRange === 'UNDER_500K') filter['pricing.minNightlyPrice'] = { $lt: 500000 };
-      if (priceRange === '500K_TO_1M') filter['pricing.minNightlyPrice'] = { $gte: 500000, $lte: 1000000 };
-      if (priceRange === '1M_TO_2M') filter['pricing.minNightlyPrice'] = { $gt: 1000000, $lte: 2000000 };
+      if (priceRange === '500K_TO_1M') {
+        filter['pricing.minNightlyPrice'] = { $gte: 500000, $lte: 1000000 };
+      }
+      if (priceRange === '1M_TO_2M') {
+        filter['pricing.minNightlyPrice'] = { $gt: 1000000, $lte: 2000000 };
+      }
       if (priceRange === 'OVER_2M') filter['pricing.minNightlyPrice'] = { $gt: 2000000 };
     }
 
@@ -168,6 +212,7 @@ export async function getAccommodationDetail(req, res) {
 
 /**
  * Host / Admin đăng tin cơ sở lưu trú mới (có thể kèm danh sách hạng phòng `roomTypes` khởi tạo ngay)
+ * Tự động lấy % lợi nhuận từ hostProfile.defaultProfitPercent hoặc cấu hình hệ thống SystemSetting
  */
 export async function createAccommodation(req, res) {
   try {
@@ -183,20 +228,45 @@ export async function createAccommodation(req, res) {
       checkInTypes,
       checkInInstruction,
       roomTypes,
+      hostId,
     } = req.body;
-    const defaultProfit = Number(pricing?.defaultProfitPercent ?? 10);
+
+    const ownerId = hostId || req.user.userId;
+    const [globalSetting, ownerUser] = await Promise.all([
+      SystemSetting.getGlobalProfitConfig().catch(() => null),
+      ownerId ? User.findById(ownerId).lean() : null,
+    ]);
+
+    const normalizedCategory = String(category || 'HOTEL').trim().toUpperCase();
+    const categoryOverride = globalSetting?.profitByCategory?.[normalizedCategory];
+    const systemRate =
+      categoryOverride !== null && categoryOverride !== undefined
+        ? Number(categoryOverride)
+        : Number(globalSetting?.defaultProfitPercent ?? 10);
+
+    const hasExplicitProfit =
+      pricing?.defaultProfitPercent !== undefined &&
+      pricing?.defaultProfitPercent !== null &&
+      pricing?.defaultProfitPercent !== '';
+
+    const resolvedProfitPercent = hasExplicitProfit
+      ? Number(pricing.defaultProfitPercent)
+      : ownerUser?.hostProfile?.defaultProfitPercent !== undefined &&
+          ownerUser?.hostProfile?.defaultProfitPercent !== null
+        ? Number(ownerUser.hostProfile.defaultProfitPercent)
+        : systemRate;
 
     const newItem = await Accommodation.create({
-      hostId: req.user.userId,
+      hostId: ownerId,
       title,
       slug: toSlug(title),
-      category,
-      status: req.user.role === 'ADMIN' ? 'ACTIVE' : 'PENDING',
+      category: normalizedCategory,
+      status: String(req.user.role || '').toUpperCase() === 'ADMIN' ? 'ACTIVE' : 'PENDING',
       description,
       location,
       pricing: {
-        minNightlyPrice: pricing?.minNightlyPrice ?? 0,
-        defaultProfitPercent: Number(pricing?.defaultProfitPercent ?? 10),
+        minNightlyPrice: Number(pricing?.minNightlyPrice ?? 0),
+        defaultProfitPercent: resolvedProfitPercent,
         checkInTime: pricing?.checkInTime || '14:00',
         checkOutTime: pricing?.checkOutTime || '12:00',
       },
@@ -206,8 +276,8 @@ export async function createAccommodation(req, res) {
           : ['RECEPTION_24_7'],
       checkInInstruction: checkInInstruction || '',
       specs: {
-        starRating: specs?.starRating || 4,
-        totalRoomsCount: specs?.totalRoomsCount || 1,
+        starRating: Number(specs?.starRating || 4),
+        totalRoomsCount: Number(specs?.totalRoomsCount || 1),
       },
       amenityIds: amenityIds || [],
       media: media || [],
@@ -218,12 +288,11 @@ export async function createAccommodation(req, res) {
       const docs = roomTypes.map((rt) => ({
         ...rt,
         accommodationId: newItem._id,
-        roomType: (rt.roomType || 'STANDARD').toUpperCase(),
+        roomType: String(rt.roomType || 'STANDARD').toUpperCase(),
         status: rt.status || 'ACTIVE',
       }));
       createdRooms = await Room.insertMany(docs);
 
-      // Đồng bộ lại minNightlyPrice và totalRoomsCount từ các hạng phòng vừa tạo
       let minPrice = Infinity;
       let totalUnits = 0;
       for (const r of createdRooms) {
@@ -302,5 +371,66 @@ export async function updateAccommodationStatus(req, res) {
     res.json({ success: true, data: updated });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * PATCH /api/accommodations/:id/profit
+ * Cập nhật % lợi nhuận mặc định cho 1 cơ sở lưu trú
+ */
+export async function updateAccommodationProfit(req, res) {
+  try {
+    const profitPercent = Number(req.body.defaultProfitPercent);
+    if (Number.isNaN(profitPercent) || profitPercent < 0 || profitPercent > 200) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tỷ lệ % lợi nhuận phải nằm trong khoảng 0% - 200%.',
+      });
+    }
+
+    const updated = await Accommodation.findByIdAndUpdate(
+      req.params.id,
+      { $set: { 'pricing.defaultProfitPercent': profitPercent } },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * PATCH /api/accommodations/bulk-profit
+ * Cập nhật hàng loạt % lợi nhuận theo loại hình (ALL | HOTEL | RESORT | HOMESTAY)
+ */
+export async function bulkUpdateAccommodationProfit(req, res) {
+  try {
+    const profitPercent = Number(req.body.defaultProfitPercent);
+    const category = String(req.body.category || 'ALL').toUpperCase();
+
+    if (Number.isNaN(profitPercent) || profitPercent < 0 || profitPercent > 200) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tỷ lệ % lợi nhuận phải nằm trong khoảng 0% - 200%.',
+      });
+    }
+
+    const filter = category !== 'ALL' ? { category } : {};
+    const result = await Accommodation.updateMany(filter, {
+      $set: { 'pricing.defaultProfitPercent': profitPercent },
+    });
+
+    res.json({
+      success: true,
+      modifiedCount: result.modifiedCount,
+      message: `Đã cập nhật +${profitPercent}% cho ${result.modifiedCount} cơ sở.`,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
   }
 }

@@ -34,6 +34,21 @@ const CHECK_IN_LABELS = {
   EXPRESS_CHECKIN: 'Check-in nhanh',
 };
 
+const VIEWER_STATUS_META = {
+  ACTIVE: {
+    label: 'Đang hiện với người xem',
+    badgeClass: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
+  },
+  PENDING: {
+    label: 'Chờ duyệt hiển thị',
+    badgeClass: 'border border-amber-200 bg-amber-50 text-amber-700',
+  },
+  INACTIVE: {
+    label: 'Đang ẩn với người xem',
+    badgeClass: 'border border-slate-300 bg-slate-100 text-slate-700',
+  },
+};
+
 const ROOM_TYPES = ['STANDARD', 'SUPERIOR', 'DELUXE', 'EXECUTIVE', 'SUITE', 'VILLA', 'BUNGALOW'];
 
 const INITIAL_ACC_FORM = {
@@ -86,6 +101,7 @@ const INITIAL_PKG_FORM = {
 
 export default function AccommodationsPage() {
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchText, setSearchText] = useState('');
   const [showCreateAcc, setShowCreateAcc] = useState(false);
 
@@ -123,7 +139,7 @@ export default function AccommodationsPage() {
 
   const { data, loading, reload } = useAsyncData(async () => {
     const [accRes, amRes] = await Promise.all([
-      api.accommodations.getAll({ category: categoryFilter }),
+      api.accommodations.getAll({ category: categoryFilter, includeInactive: true }),
       api.amenities.getAll(),
     ]);
     return {
@@ -170,6 +186,24 @@ export default function AccommodationsPage() {
         checkInTypes: nextTypes.length > 0 ? nextTypes : ['RECEPTION_24_7'],
       };
     });
+  }
+
+  async function handleToggleViewerVisibility(acc) {
+    const nextStatus = acc.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setSubmitting(true);
+    try {
+      await api.accommodations.updateStatus(acc._id, nextStatus);
+      showToast(
+        nextStatus === 'ACTIVE'
+          ? `Đã bật hiển thị "${acc.title}" cho người xem`
+          : `Đã ẩn "${acc.title}" khỏi người xem (vẫn hiển thị trên Admin)`
+      );
+      await reload();
+    } catch (err) {
+      showToast(err.message || 'Không cập nhật được trạng thái hiển thị', true);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function handleCreateAcc(e) {
@@ -355,6 +389,7 @@ export default function AccommodationsPage() {
   }
 
   const filteredAccommodations = (data?.accommodations || []).filter((item) => {
+    if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
     const q = searchText.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -383,7 +418,7 @@ export default function AccommodationsPage() {
             Quản lý Khách sạn, Resort &amp; Homestay
           </h1>
           <p className="text-sm text-slate-500">
-            Bấm <b>Hạng &amp; Gói</b> ngay dưới tên cơ sở để xem và quản lý Hạng phòng → Phòng → Gói giá → Ảnh phòng
+            Admin luôn thấy toàn bộ cơ sở • Nút ẩn/hiện chỉ thay đổi trạng thái hiển thị với người xem
           </p>
         </div>
 
@@ -404,6 +439,16 @@ export default function AccommodationsPage() {
             <option value="HOTEL">Khách sạn (HOTEL)</option>
             <option value="RESORT">Resort (RESORT)</option>
             <option value="HOMESTAY">Homestay (HOMESTAY)</option>
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-teal-600"
+          >
+            <option value="ALL">Tất cả trạng thái người xem</option>
+            <option value="ACTIVE">Đang hiện với người xem</option>
+            <option value="PENDING">Chờ duyệt hiển thị</option>
+            <option value="INACTIVE">Đang ẩn với người xem</option>
           </select>
           <Button onClick={() => setShowCreateAcc((v) => !v)}>
             <Plus size={16} /> Thêm cơ sở
@@ -582,12 +627,20 @@ export default function AccommodationsPage() {
               acc.media?.find((m) => m.isCover)?.url ||
               acc.media?.[0]?.url ||
               'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80';
+            const statusInfo = VIEWER_STATUS_META[acc.status] || {
+              label: acc.status || 'Không rõ trạng thái',
+              badgeClass: 'border border-slate-200 bg-slate-100 text-slate-700',
+            };
 
             return (
               <div
                 key={acc._id}
                 className={`overflow-hidden rounded-2xl border bg-white shadow-2xs transition ${
-                  isExpanded ? 'border-teal-500 ring-2 ring-teal-100' : 'border-slate-200'
+                  isExpanded
+                    ? 'border-teal-500 ring-2 ring-teal-100'
+                    : acc.status === 'INACTIVE'
+                      ? 'border-slate-300 bg-slate-50/50'
+                      : 'border-slate-200'
                 }`}
               >
                 {/* Phần thông tin chính của cơ sở */}
@@ -596,26 +649,22 @@ export default function AccommodationsPage() {
                     <img
                       src={coverUrl}
                       alt={acc.title}
-                      className="h-28 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-36"
+                      className={`h-28 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-36 ${
+                        acc.status === 'INACTIVE' ? 'opacity-75' : ''
+                      }`}
                     />
 
                     <div className="space-y-1.5">
-                      {/* Tên cơ sở & huy hiệu */}
+                      {/* Tên cơ sở & huy hiệu trạng thái người xem */}
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-extrabold text-slate-900">{acc.title}</h3>
                         <span className="rounded-lg bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700">
                           {acc.category} • {acc.specs?.starRating || 4}★
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            acc.status === 'ACTIVE'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : acc.status === 'PENDING'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-slate-100 text-slate-600'
-                          }`}
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusInfo.badgeClass}`}
                         >
-                          {acc.status}
+                          {statusInfo.label}
                         </span>
                       </div>
 
@@ -655,7 +704,7 @@ export default function AccommodationsPage() {
                         )}
                       </div>
 
-                      {/* Nút Hạng & Gói nằm ngay dưới tên cơ sở */}
+                      {/* Nút Hạng & Gói + Ẩn/Hiện với người xem nằm ngay dưới tên cơ sở */}
                       <div className="flex flex-wrap items-center gap-2 pt-2">
                         <Button
                           variant={isExpanded ? 'primary' : 'secondary'}
@@ -670,25 +719,19 @@ export default function AccommodationsPage() {
                           <Button
                             variant="success"
                             className="px-3 py-1.5 text-xs"
-                            onClick={async () => {
-                              await api.accommodations.updateStatus(acc._id, 'ACTIVE');
-                              showToast(`Đã duyệt hiển thị "${acc.title}"`);
-                              reload();
-                            }}
+                            disabled={submitting}
+                            onClick={() => handleToggleViewerVisibility(acc)}
                           >
-                            <CheckCircle size={14} /> Duyệt hiển thị
+                            <CheckCircle size={14} /> Hiện với người xem
                           </Button>
                         ) : (
                           <Button
-                            variant="danger"
+                            variant="secondary"
                             className="px-3 py-1.5 text-xs"
-                            onClick={async () => {
-                              await api.accommodations.updateStatus(acc._id, 'INACTIVE');
-                              showToast(`Đã tạm ẩn "${acc.title}"`);
-                              reload();
-                            }}
+                            disabled={submitting}
+                            onClick={() => handleToggleViewerVisibility(acc)}
                           >
-                            <EyeOff size={14} /> Tạm ẩn
+                            <EyeOff size={14} /> Ẩn với người xem
                           </Button>
                         )}
                       </div>
@@ -938,7 +981,7 @@ export default function AccommodationsPage() {
                                     <img
                                       src={rtCover}
                                       alt={rt.name}
-                                      className="h-12 w-16 rounded-lg object-cover border border-slate-200"
+                                      className="h-12 w-16 rounded-lg border border-slate-200 object-cover"
                                     />
                                   ) : (
                                     <div className="flex h-12 w-16 items-center justify-center rounded-lg bg-slate-100 text-slate-400">

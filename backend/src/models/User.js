@@ -19,6 +19,7 @@ const userSchema = new mongoose.Schema(
       businessType: { type: String, enum: ['INDIVIDUAL', 'ENTERPRISE'], default: 'INDIVIDUAL' },
       identityCardNumber: { type: String, default: '' },
       verifiedAt: { type: Date, default: null },
+      defaultProfitPercent: { type: Number, default: 10, min: 0, max: 200 },
     },
     savedListings: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Accommodation' }],
   },

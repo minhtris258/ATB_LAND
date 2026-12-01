@@ -18,7 +18,6 @@ const accommodationSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     location: {
       city: { type: String, required: true },
-      district: { type: String, required: true },
       ward: { type: String, default: '' },
       addressDetail: { type: String, required: true },
       geo: {

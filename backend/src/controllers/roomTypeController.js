@@ -225,3 +225,44 @@ export async function deleteRoomType(req, res) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
+/**
+ * PATCH /api/room-types/:roomTypeId/units/:unitId/packages/:packageId/profit
+ * Cập nhật % lợi nhuận riêng cho 1 gói giá (truyền profitPercent: null để dùng lại % mặc định của cơ sở)
+ */
+export async function updatePackageProfit(req, res) {
+  try {
+    const { roomTypeId, unitId, packageId } = req.params;
+    const rawVal = req.body.profitPercent;
+    const nextProfit =
+      rawVal === '' || rawVal === null || rawVal === undefined ? null : Number(rawVal);
+
+    if (nextProfit !== null && (Number.isNaN(nextProfit) || nextProfit < 0 || nextProfit > 200)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tỷ lệ % lợi nhuận gói phải từ 0% đến 200% (hoặc để trống để theo cơ sở).',
+      });
+    }
+
+    const roomType = await RoomType.findById(roomTypeId);
+    if (!roomType) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy hạng phòng.' });
+    }
+
+    const unit = roomType.roomUnits.id(unitId);
+    if (!unit) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy phòng.' });
+    }
+
+    const pkg = unit.ratePackages.id(packageId);
+    if (!pkg) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy gói giá.' });
+    }
+
+    pkg.profitPercent = nextProfit;
+    await roomType.save();
+
+    res.json({ success: true, data: roomType });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}

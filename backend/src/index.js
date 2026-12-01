@@ -13,8 +13,9 @@ import accommodationRoutes from './routes/accommodationRoutes.js';
 import roomRoutes from './routes/roomRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
 import RoomTypeRoutes from './routes/roomTypeRoutes.js';
-import RatingRoutes from './routes/ratingRoutes.js'
-import mapRoutes from './routes/mapRoutes.js'
+import RatingRoutes from './routes/ratingRoutes.js';
+import mapRoutes from './routes/mapRoutes.js';
+import settingRoutes from './routes/settingRoutes.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -46,7 +47,7 @@ app.use('/api', bookingRoutes);
 app.use('/api', RoomTypeRoutes);
 app.use('/api', RatingRoutes);
 app.use('/api/map', mapRoutes);
-
+app.use('/api/settings', settingRoutes);
 
 
 // Khởi chạy kết nối MongoDB & Server
