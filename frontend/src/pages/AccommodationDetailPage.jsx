@@ -85,6 +85,11 @@ function toDateStr(dateObj) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function parseLocalDate(dateStr) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  return new Date(y || 1970, (m || 1) - 1, d || 1);
+}
+
 function getDateOffset(days) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -256,7 +261,7 @@ export default function AccommodationDetailPage() {
   const [hours, setHours] = useState(2);
 
   const baseMonth = useMemo(() => {
-    const d = new Date(`${initialDate}T00:00:00`);
+    const d = parseLocalDate(initialDate);
     return { year: d.getFullYear(), month: d.getMonth() };
   }, [initialDate]);
   const [leftYear, setLeftYear] = useState(baseMonth.year);
@@ -278,6 +283,14 @@ export default function AccommodationDetailPage() {
   const [savedIds, setSavedIds] = useState([]);
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [toasts, setToasts] = useState([]);
+
+  // Luôn đưa khung nhìn về đầu trang khi mở hoặc chuyển sang cơ sở khác
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [slug]);
 
   function showToast(message, isError = false) {
     const id = Date.now() + Math.random();
@@ -318,6 +331,8 @@ export default function AccommodationDetailPage() {
         setActiveItem(normalized);
         setOtherStays(rawAccs.map(normalizeAccommodation));
         setPhotoIndex(0);
+        setPickerOpen(false);
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
         if (normalized) {
           const pkgs = normalized.packages || [];
@@ -382,7 +397,7 @@ export default function AccommodationDetailPage() {
         setRentalMode(nextPkg.bookingMode || 'OVERNIGHT');
       }
     }
-  }, [isMultiDay, activeItem]);
+  }, [isMultiDay, activeItem, rentalMode]);
 
   useEffect(() => {
     if (!activeItem) return;
@@ -526,7 +541,7 @@ export default function AccommodationDetailPage() {
     if (isMultiDay || rentalMode === 'DAILY') {
       const days = Math.max(
         1,
-        Math.round((new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24))
+        Math.round((parseLocalDate(checkOutDate) - parseLocalDate(checkInDate)) / (1000 * 60 * 60 * 24))
       );
       const dailyPkg =
         (selectedPackage?.bookingMode === 'DAILY' ? selectedPackage : null) ||
@@ -647,7 +662,7 @@ export default function AccommodationDetailPage() {
           (selectedPackage?.bookingMode === 'OVERNIGHT' ? selectedPackage : null) ||
           (activeItem.overnightPackages || [])[0] ||
           selectedPackage;
-        const nextDay = new Date(`${checkInDate}T00:00:00`);
+        const nextDay = parseLocalDate(checkInDate);
         nextDay.setDate(nextDay.getDate() + 1);
         payload = {
           bookingType: 'STAY',
@@ -704,6 +719,11 @@ export default function AccommodationDetailPage() {
   const rightCells = useMemo(
     () => buildMonthGrid(rightMonthInfo.year, rightMonthInfo.month),
     [rightMonthInfo.year, rightMonthInfo.month]
+  );
+
+  const visibleOtherStays = useMemo(
+    () => otherStays.filter((x) => x.id !== activeItem?.id).slice(0, 6),
+    [otherStays, activeItem?.id]
   );
 
   const summaryHeaderText = isMultiDay
@@ -1170,7 +1190,7 @@ export default function AccommodationDetailPage() {
                   </form>
 
                   <div className="border-t border-slate-200 pt-2 text-xs text-slate-500">
-                    Đơn vị quản lý: <strong className="text-emerald-700">{activeItem.hostName}</strong>
+                    Đơn vị quản lý: <strong className="text-emerald-700">{activeItem?.hostName}</strong>
                   </div>
                 </div>
               </div>
@@ -1179,37 +1199,34 @@ export default function AccommodationDetailPage() {
         </div>
       </section>
 
-      {otherStays.length > 0 && (
+      {visibleOtherStays.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
           <h2 className="mb-4 text-lg font-extrabold text-slate-900">
             Cơ sở lưu trú khác trên hệ thống
           </h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {otherStays
-              .filter((x) => x.id !== activeItem?.id)
-              .slice(0, 6)
-              .map((stay) => (
-                <article
-                  key={stay.id}
-                  onClick={() => navigate(`/nha-nghi/${stay.slug || stay.id}`)}
-                  className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
-                >
-                  <img
-                    src={stay.gallery?.[0]?.url || stay.fallbackImage}
-                    alt={stay.title}
-                    className="aspect-[16/10] w-full object-cover"
-                  />
-                  <div className="p-4">
-                    <div className="text-sm font-extrabold text-teal-700">
-                      {stay.price > 0 ? `Từ ${formatVND(stay.price)}/đêm` : 'Xem các gói phòng'}
-                    </div>
-                    <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">
-                      {stay.title}
-                    </h3>
-                    <p className="mt-1 line-clamp-1 text-xs text-slate-500">{stay.address}</p>
+            {visibleOtherStays.map((stay) => (
+              <article
+                key={stay.id}
+                onClick={() => navigate(`/nha-nghi/${stay.slug || stay.id}`)}
+                className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
+              >
+                <img
+                  src={stay.gallery?.[0]?.url || stay.fallbackImage}
+                  alt={stay.title}
+                  className="aspect-[16/10] w-full object-cover"
+                />
+                <div className="p-4">
+                  <div className="text-sm font-extrabold text-teal-700">
+                    {stay.price > 0 ? `Từ ${formatVND(stay.price)}/đêm` : 'Xem các gói phòng'}
                   </div>
-                </article>
-              ))}
+                  <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">
+                    {stay.title}
+                  </h3>
+                  <p className="mt-1 line-clamp-1 text-xs text-slate-500">{stay.address}</p>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       )}

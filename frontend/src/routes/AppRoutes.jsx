@@ -32,6 +32,7 @@ import GuesthousesPage from '../pages/GuesthousesPage';
 import ListingDetailPage from '../pages/ListingDetailPage';
 import RentalRoomDetailPage from '../pages/RentalRoomDetailPage';
 import AccommodationDetailPage from '../pages/AccommodationDetailPage';
+import LegalPage from '../pages/LegalPage';
 
 
 export default function AppRoutes() {
@@ -47,6 +48,7 @@ export default function AppRoutes() {
         <Route path="/register-enterprise" element={<RegisterEnterprisePage />} />
         <Route path="/phong-tro/:slug" element={<RentalRoomDetailPage />} />
         <Route path="/nha-nghi/:slug" element={<AccommodationDetailPage />} />
+        <Route path="/quy-che-phap-ly" element={<LegalPage />} />
       </Route>
 
 

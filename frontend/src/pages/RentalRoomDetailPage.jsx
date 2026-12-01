@@ -45,10 +45,17 @@ function normalizeAmenities(amenityIds = []) {
     .filter((item) => item && item.name);
 }
 
+function toLocalDateStr(dateObj) {
+  const yyyy = dateObj.getFullYear();
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function getDateOffset(days) {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
+  return toLocalDateStr(d);
 }
 
 function normalizeRentalRoom(raw) {
@@ -124,6 +131,13 @@ export default function RentalRoomDetailPage() {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [toasts, setToasts] = useState([]);
 
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [slug]);
+
   function showToast(message, isError = false) {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, isError }]);
@@ -152,6 +166,7 @@ export default function RentalRoomDetailPage() {
         setActiveItem(matched ? normalizeRentalRoom(matched) : null);
         setOtherRooms(rawList.map(normalizeRentalRoom));
         setPhotoIndex(0);
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
         const serverSaved =
           meRes?.data?.savedListings || meRes?.user?.savedListings || meRes?.savedListings || [];
@@ -256,7 +271,7 @@ export default function RentalRoomDetailPage() {
 
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-7 lg:flex-row lg:items-center">
+          <div className="flex flex-col justify-between self-start text-left gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-7 lg:flex-row lg:items-center">
             <div>
               <button
                 type="button"
@@ -264,7 +279,7 @@ export default function RentalRoomDetailPage() {
                 className="text-xs font-bold text-teal-700 hover:underline"
               >
                 ← Quay lại trang chủ
-              </button>
+              </button> 
               <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
                 {loading
                   ? 'Đang tải chi tiết phòng trọ...'
