@@ -26,10 +26,14 @@ const accommodationSchema = new mongoose.Schema(
       },
     },
     pricing: {
-      minNightlyPrice: { type: Number, required: true, min: 0 }, // Giá hiển thị cho khách (đã gồm % lợi nhuận)
-      defaultProfitPercent: { type: Number, default: 10, min: 0, max: 100 }, // % lợi nhuận web mặc định (VD: 10%)
+      minNightlyPrice: { type: Number, required: true, min: 0 },
+      defaultProfitPercent: { type: Number, default: 10, min: 0, max: 100 },
+      // Giờ nhận/trả cho combo theo ngày (DAILY)
       checkInTime: { type: String, default: '14:00' },
       checkOutTime: { type: String, default: '12:00' },
+      // Giờ nhận/trả mặc định cho combo qua đêm (OVERNIGHT: 19:00 -> 12:00 hôm sau)
+      overnightCheckInTime: { type: String, default: '19:00' },
+      overnightCheckOutTime: { type: String, default: '12:00' },
     },
     specs: {
       starRating: { type: Number, min: 1, max: 5, default: 4 },
@@ -50,10 +54,10 @@ const accommodationSchema = new mongoose.Schema(
         {
           type: String,
           enum: [
-            'SELF_CHECKIN',     // Tự check-in (khóa thông minh / hộp khóa mật mã)
-            'RECEPTION_24_7',   // Sảnh lễ tân 24/7
-            'CONTACT_HOST',     // Liên hệ chủ nhà / quản lý trực tiếp
-            'EXPRESS_CHECKIN',  // Check-in nhanh / Online trước khi đến
+            'SELF_CHECKIN',
+            'RECEPTION_24_7',
+            'CONTACT_HOST',
+            'EXPRESS_CHECKIN',
           ],
         },
       ],
@@ -62,7 +66,7 @@ const accommodationSchema = new mongoose.Schema(
     checkInInstruction: {
       type: String,
       trim: true,
-      default: '', // VD: "Nhắn Zalo chủ nhà trước 30 phút để nhận mã khóa cửa thông minh"
+      default: '',
     },
   },
   { timestamps: true }

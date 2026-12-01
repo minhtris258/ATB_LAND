@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Plus,
+  Pencil,
+  Trash2,
+  X,
   Layers,
   DoorOpen,
   PackagePlus,
@@ -16,6 +19,7 @@ import {
 import Button from '../../components/ui/Button';
 import AmenityIcon from '../../components/ui/AmenityIcon';
 import MediaUploader from '../../components/ui/MediaUploader';
+import LocationSelector from '../../components/ui/LocationSelector';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { api } from '../../api';
 import { formatVND } from '../../lib/utils';
@@ -55,15 +59,20 @@ const INITIAL_ACC_FORM = {
   title: '',
   category: 'HOTEL',
   description: '',
-  city: 'Huế',
-  district: '',
+  city: 'Thành phố Huế',
+  ward: 'Phường Thuận Hóa',
   addressDetail: '',
+  latitude: 16.4637,
+  longitude: 107.5905,
   starRating: 4,
   defaultProfitPercent: 10,
   checkInTime: '14:00',
   checkOutTime: '12:00',
+  overnightCheckInTime: '19:00',
+  overnightCheckOutTime: '12:00',
   checkInTypes: ['RECEPTION_24_7'],
   checkInInstruction: '',
+  status: 'ACTIVE',
   amenityIds: [],
   media: [],
 };
@@ -78,12 +87,14 @@ const INITIAL_RT_FORM = {
   bedType: '1 Giường đôi King',
   roomNumber: 'P.201',
   floor: 2,
-  packageName: 'Nghỉ theo giờ (2 giờ đầu)',
+  packageName: 'Combo 2 giờ đầu',
   bookingMode: 'HOURLY',
   baseHours: 2,
   price: 200000,
   extraHourPrice: 60000,
-  profitPercent: '',
+  overnightStartTime: '19:00',
+  overnightEndTime: '12:00',
+  minDays: 1,
   includedServices: 'Wifi miễn phí, Nước suối',
   amenityIds: [],
   media: [],
@@ -95,34 +106,93 @@ const INITIAL_PKG_FORM = {
   baseHours: 2,
   price: 550000,
   extraHourPrice: 50000,
-  profitPercent: '',
+  overnightStartTime: '19:00',
+  overnightEndTime: '12:00',
+  minDays: 1,
   includedServices: 'Ăn sáng, Dọn phòng hằng ngày',
 };
 
+function buildComboPayload(raw) {
+  const mode = String(raw.bookingMode || 'OVERNIGHT').toUpperCase();
+  const baseHours = Math.max(1, Number(raw.baseHours || 2));
+  return {
+    name: String(raw.name || '').trim(),
+    bookingMode: mode,
+    baseHours: mode === 'HOURLY' ? baseHours : 2,
+    minHours: mode === 'HOURLY' ? baseHours : 2,
+    price: Math.max(0, Number(raw.price || 0)),
+    extraHourPrice: mode === 'HOURLY' ? Math.max(0, Number(raw.extraHourPrice || 0)) : 0,
+    overnightStartTime: raw.overnightStartTime || '19:00',
+    overnightEndTime: raw.overnightEndTime || '12:00',
+    minDays: mode === 'DAILY' ? Math.max(1, Number(raw.minDays || 1)) : 1,
+    includedServices: String(raw.includedServices || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  };
+}
+
+async function deleteRoomTypeRequest(roomTypeId) {
+  if (typeof api.roomTypes.remove === 'function') return api.roomTypes.remove(roomTypeId);
+  if (typeof api.roomTypes.delete === 'function') return api.roomTypes.delete(roomTypeId);
+  throw new Error('API xóa hạng phòng chưa được cấu hình');
+}
+
+async function updateRatePackageRequest(roomTypeId, unitId, packageId, payload) {
+  if (typeof api.roomTypes.updateRatePackage === 'function') {
+    return api.roomTypes.updateRatePackage(roomTypeId, unitId, packageId, payload);
+  }
+  if (typeof api.roomTypes.updatePackage === 'function') {
+    return api.roomTypes.updatePackage(roomTypeId, unitId, packageId, payload);
+  }
+  throw new Error('API sửa gói giá chưa được cấu hình');
+}
+
+async function deleteRatePackageRequest(roomTypeId, unitId, packageId) {
+  if (typeof api.roomTypes.removeRatePackage === 'function') {
+    return api.roomTypes.removeRatePackage(roomTypeId, unitId, packageId);
+  }
+  if (typeof api.roomTypes.deleteRatePackage === 'function') {
+    return api.roomTypes.deleteRatePackage(roomTypeId, unitId, packageId);
+  }
+  if (typeof api.roomTypes.removePackage === 'function') {
+    return api.roomTypes.removePackage(roomTypeId, unitId, packageId);
+  }
+  throw new Error('API xóa gói giá chưa được cấu hình');
+}
+
 export default function AccommodationsPage() {
+  const formRef = useRef(null);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchText, setSearchText] = useState('');
-  const [showCreateAcc, setShowCreateAcc] = useState(false);
+  const [showAccForm, setShowAccForm] = useState(false);
+  const [editingAccId, setEditingAccId] = useState(null);
 
-  // Mở trực tiếp khu vực Hạng & Gói ngay dưới cơ sở được chọn
   const [expandedAccId, setExpandedAccId] = useState(null);
   const [roomTypesByAcc, setRoomTypesByAcc] = useState({});
   const [loadingRoomsAccId, setLoadingRoomsAccId] = useState(null);
 
-  // Sub-form điều khiển gọn ngay trong panel của từng cơ sở
   const [showAddRoomTypeForm, setShowAddRoomTypeForm] = useState(false);
   const [unitFormTargetRtId, setUnitFormTargetRtId] = useState(null);
   const [newUnitForm, setNewUnitForm] = useState({
     roomNumber: '',
     floor: 2,
-    packageName: 'Gói Qua Đêm Tiêu Chuẩn',
+    packageName: 'Combo Qua Đêm (19:00 → 12:00)',
     bookingMode: 'OVERNIGHT',
+    baseHours: 2,
     price: 550000,
+    extraHourPrice: 50000,
+    overnightStartTime: '19:00',
+    overnightEndTime: '12:00',
+    minDays: 1,
     includedServices: 'Wifi miễn phí, Nước suối',
   });
 
   const [pkgTarget, setPkgTarget] = useState(null);
+  const [editingPkgId, setEditingPkgId] = useState(null);
+  const [pkgForm, setPkgForm] = useState(INITIAL_PKG_FORM);
+
   const [mediaTargetRt, setMediaTargetRt] = useState(null);
   const [rtMediaDraft, setRtMediaDraft] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -130,7 +200,6 @@ export default function AccommodationsPage() {
 
   const [accForm, setAccForm] = useState(INITIAL_ACC_FORM);
   const [rtForm, setRtForm] = useState(INITIAL_RT_FORM);
-  const [pkgForm, setPkgForm] = useState(INITIAL_PKG_FORM);
 
   function showToast(message, isError = false) {
     setToast({ message, isError });
@@ -160,19 +229,76 @@ export default function AccommodationsPage() {
     }
   }
 
+  function resetPackagePanel() {
+    setPkgTarget(null);
+    setEditingPkgId(null);
+    setPkgForm(INITIAL_PKG_FORM);
+  }
+
   async function handleToggleRoomsUnderName(acc) {
     if (expandedAccId === acc._id) {
       setExpandedAccId(null);
-      setPkgTarget(null);
+      resetPackagePanel();
       setMediaTargetRt(null);
       setUnitFormTargetRtId(null);
       return;
     }
     setExpandedAccId(acc._id);
-    setPkgTarget(null);
+    resetPackagePanel();
     setMediaTargetRt(null);
     setUnitFormTargetRtId(null);
     await refreshRoomTypes(acc._id);
+  }
+
+  function openCreateAccForm() {
+    setEditingAccId(null);
+    setAccForm(INITIAL_ACC_FORM);
+    setShowAccForm(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
+  function openEditAccForm(acc) {
+    const coords = acc.location?.geo?.coordinates || [];
+    const lng = Number(coords[0]);
+    const lat = Number(coords[1]);
+
+    const normalizedAmenityIds = (acc.amenityIds || [])
+      .map((am) => (typeof am === 'object' ? am._id : am))
+      .filter(Boolean);
+
+    setEditingAccId(acc._id);
+    setAccForm({
+      title: acc.title || '',
+      category: acc.category || 'HOTEL',
+      description: acc.description || '',
+      city: acc.location?.city || 'Thành phố Huế',
+      ward: acc.location?.ward || acc.location?.district || '',
+      addressDetail: acc.location?.addressDetail || '',
+      latitude: Number.isFinite(lat) && lat !== 0 ? lat : 16.4637,
+      longitude: Number.isFinite(lng) && lng !== 0 ? lng : 107.5905,
+      starRating: Number(acc.specs?.starRating ?? 4),
+      defaultProfitPercent: Number(acc.pricing?.defaultProfitPercent ?? 10),
+      checkInTime: acc.pricing?.checkInTime || '14:00',
+      checkOutTime: acc.pricing?.checkOutTime || '12:00',
+      overnightCheckInTime: acc.pricing?.overnightCheckInTime || '19:00',
+      overnightCheckOutTime: acc.pricing?.overnightCheckOutTime || '12:00',
+      checkInTypes:
+        Array.isArray(acc.checkInTypes) && acc.checkInTypes.length > 0
+          ? acc.checkInTypes
+          : ['RECEPTION_24_7'],
+      checkInInstruction: acc.checkInInstruction || '',
+      status: acc.status || 'ACTIVE',
+      amenityIds: normalizedAmenityIds,
+      media: Array.isArray(acc.media) ? acc.media : [],
+    });
+    setShowAccForm(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
+  function closeAccForm() {
+    setShowAccForm(false);
+    setEditingAccId(null);
+    setAccForm(INITIAL_ACC_FORM);
   }
 
   function toggleAccCheckIn(typeValue) {
@@ -206,24 +332,33 @@ export default function AccommodationsPage() {
     }
   }
 
-  async function handleCreateAcc(e) {
+  async function handleSubmitAcc(e) {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.accommodations.create({
+      const payload = {
         title: accForm.title.trim(),
         category: accForm.category,
         description: accForm.description.trim(),
         location: {
           city: accForm.city.trim(),
-          district: accForm.district.trim(),
+          ward: accForm.ward.trim(),
           addressDetail: accForm.addressDetail.trim(),
+          geo: {
+            type: 'Point',
+            coordinates: [
+              Number(accForm.longitude || 107.5905),
+              Number(accForm.latitude || 16.4637),
+            ],
+          },
         },
         pricing: {
           minNightlyPrice: 0,
           defaultProfitPercent: Number(accForm.defaultProfitPercent || 0),
           checkInTime: accForm.checkInTime || '14:00',
           checkOutTime: accForm.checkOutTime || '12:00',
+          overnightCheckInTime: accForm.overnightCheckInTime || '19:00',
+          overnightCheckOutTime: accForm.overnightCheckOutTime || '12:00',
         },
         checkInTypes: accForm.checkInTypes,
         checkInInstruction: accForm.checkInInstruction.trim(),
@@ -231,15 +366,23 @@ export default function AccommodationsPage() {
           starRating: Number(accForm.starRating || 4),
           totalRoomsCount: 0,
         },
+        status: accForm.status,
         amenityIds: accForm.amenityIds,
         media: accForm.media,
-      });
-      setShowCreateAcc(false);
-      setAccForm(INITIAL_ACC_FORM);
-      showToast('Đã thêm cơ sở lưu trú mới!');
+      };
+
+      if (editingAccId) {
+        await api.accommodations.update(editingAccId, payload);
+        showToast('Đã cập nhật thông tin cơ sở lưu trú!');
+      } else {
+        await api.accommodations.create(payload);
+        showToast('Đã thêm cơ sở lưu trú mới!');
+      }
+
+      closeAccForm();
       reload();
     } catch (err) {
-      showToast(err.message || 'Lỗi khi tạo cơ sở', true);
+      showToast(err.message || 'Lỗi khi lưu cơ sở', true);
     } finally {
       setSubmitting(false);
     }
@@ -250,19 +393,18 @@ export default function AccommodationsPage() {
     if (!accId) return;
     setSubmitting(true);
     try {
-      const mode = rtForm.bookingMode;
       const pkgPayload = {
-        name: rtForm.packageName.trim(),
-        bookingMode: mode,
-        baseHours: mode === 'HOURLY' ? Number(rtForm.baseHours || 2) : 2,
-        minHours: mode === 'HOURLY' ? Number(rtForm.baseHours || 2) : 2,
-        price: Number(rtForm.price || 0),
-        extraHourPrice: mode === 'HOURLY' ? Number(rtForm.extraHourPrice || 0) : 0,
-        profitPercent: rtForm.profitPercent !== '' ? Number(rtForm.profitPercent) : null,
-        includedServices: rtForm.includedServices
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        ...buildComboPayload({
+          name: rtForm.packageName,
+          bookingMode: rtForm.bookingMode,
+          baseHours: rtForm.baseHours,
+          price: rtForm.price,
+          extraHourPrice: rtForm.extraHourPrice,
+          overnightStartTime: rtForm.overnightStartTime,
+          overnightEndTime: rtForm.overnightEndTime,
+          minDays: rtForm.minDays,
+          includedServices: rtForm.includedServices,
+        }),
         isDefault: true,
       };
 
@@ -290,9 +432,29 @@ export default function AccommodationsPage() {
       setShowAddRoomTypeForm(false);
       await refreshRoomTypes(accId);
       reload();
-      showToast('Đã thêm hạng phòng & phòng mẫu thành công!');
+      showToast('Đã thêm hạng phòng & combo mẫu thành công!');
     } catch (err) {
       showToast(err.message || 'Lỗi khi thêm hạng phòng', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteRoomType(rt, accId) {
+    if (!window.confirm(`Xác nhận xóa hạng phòng "${rt.name}" cùng các phòng/combo bên trong?`)) {
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await deleteRoomTypeRequest(rt._id);
+      if (unitFormTargetRtId === rt._id) setUnitFormTargetRtId(null);
+      if (pkgTarget?.roomTypeId === rt._id) resetPackagePanel();
+      if (mediaTargetRt?._id === rt._id) setMediaTargetRt(null);
+      await refreshRoomTypes(accId);
+      reload();
+      showToast(`Đã xóa hạng phòng "${rt.name}"`);
+    } catch (err) {
+      showToast(err.message || 'Lỗi khi xóa hạng phòng', true);
     } finally {
       setSubmitting(false);
     }
@@ -308,13 +470,17 @@ export default function AccommodationsPage() {
         floor: Number(newUnitForm.floor || 1),
         ratePackages: [
           {
-            name: newUnitForm.packageName.trim() || 'Gói Tiêu Chuẩn',
-            bookingMode: newUnitForm.bookingMode,
-            price: Number(newUnitForm.price || 0),
-            includedServices: newUnitForm.includedServices
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
+            ...buildComboPayload({
+              name: newUnitForm.packageName || 'Combo Qua Đêm',
+              bookingMode: newUnitForm.bookingMode,
+              baseHours: newUnitForm.baseHours,
+              price: newUnitForm.price,
+              extraHourPrice: newUnitForm.extraHourPrice,
+              overnightStartTime: newUnitForm.overnightStartTime,
+              overnightEndTime: newUnitForm.overnightEndTime,
+              minDays: newUnitForm.minDays,
+              includedServices: newUnitForm.includedServices,
+            }),
             isDefault: true,
           },
         ],
@@ -323,9 +489,14 @@ export default function AccommodationsPage() {
       setNewUnitForm({
         roomNumber: '',
         floor: 2,
-        packageName: 'Gói Qua Đêm Tiêu Chuẩn',
+        packageName: 'Combo Qua Đêm (19:00 → 12:00)',
         bookingMode: 'OVERNIGHT',
+        baseHours: 2,
         price: 550000,
+        extraHourPrice: 50000,
+        overnightStartTime: '19:00',
+        overnightEndTime: '12:00',
+        minDays: 1,
         includedServices: 'Wifi miễn phí, Nước suối',
       });
       await refreshRoomTypes(accId);
@@ -338,32 +509,83 @@ export default function AccommodationsPage() {
     }
   }
 
-  async function handleAddPackage(e, accId) {
+  function openAddPackageForm(roomTypeId, unitId, presetMode = 'HOURLY') {
+    setEditingPkgId(null);
+    setPkgTarget({ roomTypeId, unitId });
+    setPkgForm({
+      ...INITIAL_PKG_FORM,
+      bookingMode: presetMode,
+      name:
+        presetMode === 'HOURLY'
+          ? 'Combo 4 giờ'
+          : presetMode === 'DAILY'
+            ? 'Combo theo ngày'
+            : 'Combo qua đêm (19:00 → 12:00)',
+      baseHours: presetMode === 'HOURLY' ? 4 : 2,
+      price: presetMode === 'HOURLY' ? 350000 : 550000,
+    });
+  }
+
+  function openEditPackageForm(roomTypeId, unitId, pkg) {
+    const mode = String(pkg.bookingMode || 'OVERNIGHT').toUpperCase();
+    setPkgTarget({ roomTypeId, unitId });
+    setEditingPkgId(pkg._id);
+    setPkgForm({
+      name: pkg.name || '',
+      bookingMode: mode,
+      baseHours: Number(pkg.baseHours || pkg.minHours || 2),
+      price: Number(pkg.price ?? 0),
+      extraHourPrice: Number(pkg.extraHourPrice ?? 0),
+      overnightStartTime: pkg.overnightStartTime || '19:00',
+      overnightEndTime: pkg.overnightEndTime || '12:00',
+      minDays: Number(pkg.minDays || 1),
+      includedServices: Array.isArray(pkg.includedServices)
+        ? pkg.includedServices.join(', ')
+        : '',
+    });
+  }
+
+  async function handleSavePackage(e, accId) {
     e.preventDefault();
     if (!pkgTarget || !accId) return;
     setSubmitting(true);
     try {
-      const mode = pkgForm.bookingMode;
-      await api.roomTypes.addRatePackage(pkgTarget.roomTypeId, pkgTarget.unitId, {
-        name: pkgForm.name.trim(),
-        bookingMode: mode,
-        baseHours: mode === 'HOURLY' ? Number(pkgForm.baseHours || 2) : 2,
-        minHours: mode === 'HOURLY' ? Number(pkgForm.baseHours || 2) : 2,
-        price: Number(pkgForm.price || 0),
-        extraHourPrice: mode === 'HOURLY' ? Number(pkgForm.extraHourPrice || 0) : 0,
-        profitPercent: pkgForm.profitPercent !== '' ? Number(pkgForm.profitPercent) : null,
-        includedServices: pkgForm.includedServices
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-      });
-      setPkgTarget(null);
-      setPkgForm(INITIAL_PKG_FORM);
+      const pkgPayload = buildComboPayload(pkgForm);
+
+      if (editingPkgId) {
+        await updateRatePackageRequest(
+          pkgTarget.roomTypeId,
+          pkgTarget.unitId,
+          editingPkgId,
+          pkgPayload
+        );
+        showToast('Đã cập nhật combo!');
+      } else {
+        await api.roomTypes.addRatePackage(pkgTarget.roomTypeId, pkgTarget.unitId, pkgPayload);
+        showToast('Đã thêm combo mới!');
+      }
+
+      resetPackagePanel();
       await refreshRoomTypes(accId);
       reload();
-      showToast('Đã thêm gói giá mới!');
     } catch (err) {
-      showToast(err.message || 'Lỗi khi thêm gói giá', true);
+      showToast(err.message || 'Lỗi khi lưu combo', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeletePackage(rtId, unitId, pkg, accId) {
+    if (!window.confirm(`Xác nhận xóa combo "${pkg.name}"?`)) return;
+    setSubmitting(true);
+    try {
+      await deleteRatePackageRequest(rtId, unitId, pkg._id);
+      if (editingPkgId === pkg._id) resetPackagePanel();
+      await refreshRoomTypes(accId);
+      reload();
+      showToast(`Đã xóa combo "${pkg.name}"`);
+    } catch (err) {
+      showToast(err.message || 'Lỗi khi xóa combo', true);
     } finally {
       setSubmitting(false);
     }
@@ -394,6 +616,7 @@ export default function AccommodationsPage() {
     if (!q) return true;
     return (
       item.title?.toLowerCase().includes(q) ||
+      item.location?.ward?.toLowerCase().includes(q) ||
       item.location?.district?.toLowerCase().includes(q) ||
       item.location?.city?.toLowerCase().includes(q)
     );
@@ -418,7 +641,7 @@ export default function AccommodationsPage() {
             Quản lý Khách sạn, Resort &amp; Homestay
           </h1>
           <p className="text-sm text-slate-500">
-            Admin luôn thấy toàn bộ cơ sở • Nút ẩn/hiện chỉ thay đổi trạng thái hiển thị với người xem
+            Cấu hình khung qua đêm mặc định (19:00 → 12:00), quản lý combo giờ (2h, 4h...), combo ngày &amp; trạng thái hiển thị
           </p>
         </div>
 
@@ -427,7 +650,7 @@ export default function AccommodationsPage() {
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm tên cơ sở, quận, thành phố..."
+            placeholder="Tìm tên cơ sở, phường/xã, thành phố..."
             className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
           />
           <select
@@ -450,89 +673,188 @@ export default function AccommodationsPage() {
             <option value="PENDING">Chờ duyệt hiển thị</option>
             <option value="INACTIVE">Đang ẩn với người xem</option>
           </select>
-          <Button onClick={() => setShowCreateAcc((v) => !v)}>
+          <Button onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}>
             <Plus size={16} /> Thêm cơ sở
           </Button>
         </div>
       </div>
 
-      {/* Form thêm cơ sở lưu trú mới */}
-      {showCreateAcc && (
+      {/* Form thêm / sửa cơ sở lưu trú */}
+      {showAccForm && (
         <form
-          onSubmit={handleCreateAcc}
-          className="space-y-4 rounded-3xl border border-teal-200 bg-white p-6 shadow-md"
+          ref={formRef}
+          onSubmit={handleSubmitAcc}
+          className="space-y-5 rounded-3xl border border-teal-200 bg-white p-6 shadow-md"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="text-lg font-extrabold text-slate-900">Thêm cơ sở lưu trú mới</h2>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {editingAccId ? 'Chỉnh sửa cơ sở lưu trú' : 'Thêm cơ sở lưu trú mới'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Cấu hình tên cơ sở, hạng sao, % lợi nhuận, khung qua đêm mặc định (19:00 → 12:00) và vị trí bản đồ.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setShowCreateAcc(false)}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+              onClick={closeAccForm}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Đóng biểu mẫu cơ sở"
             >
-              Đóng
+              <X size={18} />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-            <input
-              required
-              placeholder="Tên khách sạn / resort / homestay *"
-              value={accForm.title}
-              onChange={(e) => setAccForm({ ...accForm, title: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-            <select
-              value={accForm.category}
-              onChange={(e) => setAccForm({ ...accForm, category: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            >
-              <option value="HOTEL">HOTEL</option>
-              <option value="RESORT">RESORT</option>
-              <option value="HOMESTAY">HOMESTAY</option>
-            </select>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Tên khách sạn / resort / homestay *
+              </label>
               <input
-                type="number"
-                min="1"
-                max="5"
-                placeholder="Hạng sao"
-                value={accForm.starRating}
-                onChange={(e) => setAccForm({ ...accForm, starRating: e.target.value })}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min="0"
-                max="100"
-                placeholder="% Lợi nhuận"
-                value={accForm.defaultProfitPercent}
-                onChange={(e) => setAccForm({ ...accForm, defaultProfitPercent: e.target.value })}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                required
+                placeholder="VD: Khách sạn Imperial Huế"
+                value={accForm.title}
+                onChange={(e) => setAccForm({ ...accForm, title: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
               />
             </div>
 
-            <input
-              required
-              placeholder="Thành phố *"
-              value={accForm.city}
-              onChange={(e) => setAccForm({ ...accForm, city: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-            <input
-              required
-              placeholder="Quận / Huyện *"
-              value={accForm.district}
-              onChange={(e) => setAccForm({ ...accForm, district: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-            />
-            <input
-              required
-              placeholder="Địa chỉ chi tiết *"
-              value={accForm.addressDetail}
-              onChange={(e) => setAccForm({ ...accForm, addressDetail: e.target.value })}
-              className="rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Loại hình cơ sở *
+              </label>
+              <select
+                value={accForm.category}
+                onChange={(e) => setAccForm({ ...accForm, category: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              >
+                <option value="HOTEL">HOTEL (Khách sạn)</option>
+                <option value="RESORT">RESORT (Khu nghỉ dưỡng)</option>
+                <option value="HOMESTAY">HOMESTAY (Homestay)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Hạng sao (1–5★)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="5"
+                  value={accForm.starRating}
+                  onChange={(e) => setAccForm({ ...accForm, starRating: e.target.value })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  % Lợi nhuận mặc định
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={accForm.defaultProfitPercent}
+                  onChange={(e) => setAccForm({ ...accForm, defaultProfitPercent: e.target.value })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 md:grid-cols-5">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Nhận qua đêm (mặc định 19:00)
+              </label>
+              <input
+                type="time"
+                value={accForm.overnightCheckInTime}
+                onChange={(e) =>
+                  setAccForm({ ...accForm, overnightCheckInTime: e.target.value })
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Trả qua đêm (mặc định 12:00)
+              </label>
+              <input
+                type="time"
+                value={accForm.overnightCheckOutTime}
+                onChange={(e) =>
+                  setAccForm({ ...accForm, overnightCheckOutTime: e.target.value })
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Giờ nhận combo ngày
+              </label>
+              <input
+                type="time"
+                value={accForm.checkInTime}
+                onChange={(e) => setAccForm({ ...accForm, checkInTime: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Giờ trả combo ngày
+              </label>
+              <input
+                type="time"
+                value={accForm.checkOutTime}
+                onChange={(e) => setAccForm({ ...accForm, checkOutTime: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Trạng thái hiển thị
+              </label>
+              <select
+                value={accForm.status}
+                onChange={(e) => setAccForm({ ...accForm, status: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                <option value="ACTIVE">ACTIVE (Hiển thị)</option>
+                <option value="PENDING">PENDING (Chờ duyệt)</option>
+                <option value="INACTIVE">INACTIVE (Ẩn)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-slate-700">
+              Mô tả tổng quan cơ sở
+            </label>
+            <textarea
+              rows={2}
+              placeholder="Giới thiệu không gian nghỉ dưỡng, vị trí gần trung tâm/biển, dịch vụ nổi bật..."
+              value={accForm.description}
+              onChange={(e) => setAccForm({ ...accForm, description: e.target.value })}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
             />
           </div>
+
+          <LocationSelector
+            city={accForm.city}
+            ward={accForm.ward}
+            addressDetail={accForm.addressDetail}
+            latitude={accForm.latitude}
+            longitude={accForm.longitude}
+            onChange={(patch) => setAccForm((prev) => ({ ...prev, ...patch }))}
+          />
 
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
             <span className="block text-xs font-bold text-slate-700">
@@ -558,39 +880,44 @@ export default function AccommodationsPage() {
               })}
             </div>
             <input
-              placeholder="Hướng dẫn nhận phòng..."
+              placeholder="Hướng dẫn nhận phòng (VD: Xuất trình CCCD tại quầy lễ tân tầng 1)..."
               value={accForm.checkInInstruction}
               onChange={(e) => setAccForm({ ...accForm, checkInInstruction: e.target.value })}
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
             />
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {(data?.amenities || []).map((am) => {
-              const checked = accForm.amenityIds.includes(am._id);
-              return (
-                <button
-                  type="button"
-                  key={am._id}
-                  onClick={() =>
-                    setAccForm({
-                      ...accForm,
-                      amenityIds: checked
-                        ? accForm.amenityIds.filter((id) => id !== am._id)
-                        : [...accForm.amenityIds, am._id],
-                    })
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    checked
-                      ? 'border-teal-600 bg-teal-50 text-teal-700'
-                      : 'border-slate-200 bg-white text-slate-600'
-                  }`}
-                >
-                  <AmenityIcon name={am.icon} size={14} />
-                  <span>{am.name}</span>
-                </button>
-              );
-            })}
+          <div className="space-y-1.5">
+            <span className="block text-xs font-bold text-slate-700">
+              Tiện ích chung của cơ sở lưu trú
+            </span>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {(data?.amenities || []).map((am) => {
+                const checked = accForm.amenityIds.includes(am._id);
+                return (
+                  <button
+                    type="button"
+                    key={am._id}
+                    onClick={() =>
+                      setAccForm({
+                        ...accForm,
+                        amenityIds: checked
+                          ? accForm.amenityIds.filter((id) => id !== am._id)
+                          : [...accForm.amenityIds, am._id],
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                      checked
+                        ? 'border-teal-600 bg-teal-50 text-teal-700'
+                        : 'border-slate-200 bg-white text-slate-600'
+                    }`}
+                  >
+                    <AmenityIcon name={am.icon} size={14} />
+                    <span>{am.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <MediaUploader
@@ -599,17 +926,17 @@ export default function AccommodationsPage() {
           />
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setShowCreateAcc(false)}>
+            <Button type="button" variant="secondary" onClick={closeAccForm}>
               Hủy
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? 'Đang lưu...' : 'Lưu cơ sở'}
+              {submitting ? 'Đang lưu...' : editingAccId ? 'Cập nhật cơ sở' : 'Lưu cơ sở'}
             </Button>
           </div>
         </form>
       )}
 
-      {/* Danh sách Khách sạn / Resort / Homestay dạng card thân thiện — mở Hạng & Gói ngay dưới tên */}
+      {/* Danh sách Khách sạn / Resort / Homestay */}
       {loading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-400">
           Đang tải danh sách cơ sở lưu trú...
@@ -643,7 +970,6 @@ export default function AccommodationsPage() {
                       : 'border-slate-200'
                 }`}
               >
-                {/* Phần thông tin chính của cơ sở */}
                 <div className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
                     <img
@@ -655,7 +981,6 @@ export default function AccommodationsPage() {
                     />
 
                     <div className="space-y-1.5">
-                      {/* Tên cơ sở & huy hiệu trạng thái người xem */}
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-extrabold text-slate-900">{acc.title}</h3>
                         <span className="rounded-lg bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700">
@@ -668,15 +993,20 @@ export default function AccommodationsPage() {
                         </span>
                       </div>
 
-                      {/* Khu vực & quỹ phòng */}
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
                           <MapPin size={13} className="text-slate-400" />
-                          {acc.location?.addressDetail ? `${acc.location.addressDetail}, ` : ''}
-                          {acc.location?.district}, {acc.location?.city}
+                          {[
+                            acc.location?.addressDetail,
+                            acc.location?.ward || acc.location?.district,
+                            acc.location?.city,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
                         </span>
                         <span className="font-semibold text-slate-700">
-                          {acc.specs?.totalRoomsCount || 0} phòng • Từ{' '}
+                          Qua đêm: {acc.pricing?.overnightCheckInTime || '19:00'} →{' '}
+                          {acc.pricing?.overnightCheckOutTime || '12:00'} • Từ{' '}
                           <span className="text-teal-700">
                             {formatVND(acc.pricing?.minNightlyPrice)}
                           </span>
@@ -686,7 +1016,6 @@ export default function AccommodationsPage() {
                         </span>
                       </div>
 
-                      {/* Kiểu check-in & hạng phòng */}
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         {(acc.checkInTypes || []).map((t) => (
                           <span
@@ -697,14 +1026,8 @@ export default function AccommodationsPage() {
                             {CHECK_IN_LABELS[t] || t}
                           </span>
                         ))}
-                        {(acc.availableRoomTypes || []).length > 0 && (
-                          <span className="text-[11px] text-slate-500">
-                            • Hạng: {(acc.availableRoomTypes || []).join(', ')}
-                          </span>
-                        )}
                       </div>
 
-                      {/* Nút Hạng & Gói + Ẩn/Hiện với người xem nằm ngay dưới tên cơ sở */}
                       <div className="flex flex-wrap items-center gap-2 pt-2">
                         <Button
                           variant={isExpanded ? 'primary' : 'secondary'}
@@ -712,7 +1035,16 @@ export default function AccommodationsPage() {
                           onClick={() => handleToggleRoomsUnderName(acc)}
                         >
                           {isExpanded ? <ChevronUp size={14} /> : <Layers size={14} />}
-                          {isExpanded ? 'Thu gọn Hạng & Gói' : 'Hạng & Gói'}
+                          {isExpanded ? 'Thu gọn Hạng & Combo' : 'Hạng & Combo'}
+                        </Button>
+
+                        <Button
+                          variant="secondary"
+                          className="px-3 py-1.5 text-xs"
+                          disabled={submitting}
+                          onClick={() => openEditAccForm(acc)}
+                        >
+                          <Pencil size={13} /> Sửa cơ sở
                         </Button>
 
                         {acc.status !== 'ACTIVE' ? (
@@ -739,45 +1071,48 @@ export default function AccommodationsPage() {
                   </div>
                 </div>
 
-                {/* PANEL HẠNG PHÒNG, PHÒNG CỤ THỂ, GÓI GIÁ & ẢNH PHÒNG HIỆN NGAY DƯỚI TÊN */}
+                {/* PANEL HẠNG PHÒNG, PHÒNG CỤ THỂ, COMBO GIỜ / QUA ĐÊM / NGÀY & ẢNH PHÒNG */}
                 {isExpanded && (
                   <div className="space-y-4 border-t border-teal-100 bg-teal-50/35 p-4 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="text-sm font-extrabold uppercase tracking-wide text-teal-900">
-                          Hạng phòng, Phòng &amp; Gói giá của {acc.title}
+                          Hạng phòng, Phòng &amp; Combo giá của {acc.title}
                         </h4>
                         <p className="text-xs text-slate-500">
-                          Thêm hạng phòng mới, thêm phòng vào từng hạng, thêm gói giá hoặc tải hình ảnh phòng
+                          Thêm/sửa/xóa combo giờ (2h, 4h...), combo qua đêm (19:00 → 12:00) &amp; combo theo ngày
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          className="px-3 py-1.5 text-xs"
-                          onClick={() => {
-                            setShowAddRoomTypeForm((v) => !v);
-                            setPkgTarget(null);
-                            setMediaTargetRt(null);
-                            setUnitFormTargetRtId(null);
-                          }}
-                        >
-                          <Plus size={14} /> Thêm hạng phòng
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        className="px-3 py-1.5 text-xs"
+                        onClick={() => {
+                          setShowAddRoomTypeForm((v) => !v);
+                          resetPackagePanel();
+                          setMediaTargetRt(null);
+                          setUnitFormTargetRtId(null);
+                        }}
+                      >
+                        <Plus size={14} /> Thêm hạng phòng
+                      </Button>
                     </div>
 
-                    {/* Form Thêm Hạng Phòng Mới (kèm phòng đầu tiên, gói giá & upload ảnh phòng) */}
+                    {/* Form Thêm Hạng Phòng Mới */}
                     {showAddRoomTypeForm && (
                       <form
                         onSubmit={(e) => handleCreateRoomType(e, acc._id)}
                         className="space-y-4 rounded-2xl border border-teal-200 bg-white p-4 shadow-xs"
                       >
                         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                          <span className="text-sm font-bold text-slate-900">
-                            Tạo hạng phòng mới cho {acc.title}
-                          </span>
+                          <div>
+                            <span className="text-sm font-bold text-slate-900">
+                              Tạo hạng phòng mới cho {acc.title}
+                            </span>
+                            <p className="text-[11px] text-slate-500">
+                              Khai báo hạng phòng, số phòng đầu tiên và combo giá khởi tạo.
+                            </p>
+                          </div>
                           <button
                             type="button"
                             onClick={() => setShowAddRoomTypeForm(false)}
@@ -787,118 +1122,184 @@ export default function AccommodationsPage() {
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                          <input
-                            required
-                            placeholder="Tên hạng phòng (VD: Deluxe Sông Hương) *"
-                            value={rtForm.name}
-                            onChange={(e) => setRtForm({ ...rtForm, name: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
-                          <select
-                            value={rtForm.roomType}
-                            onChange={(e) => setRtForm({ ...rtForm, roomType: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          >
-                            {ROOM_TYPES.map((t) => (
-                              <option key={t} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            required
-                            placeholder="Số phòng đầu tiên (VD: P.201) *"
-                            value={rtForm.roomNumber}
-                            onChange={(e) => setRtForm({ ...rtForm, roomNumber: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
-                          <input
-                            type="number"
-                            placeholder="Diện tích (m²)"
-                            value={rtForm.area}
-                            onChange={(e) => setRtForm({ ...rtForm, area: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Tên hạng phòng *
+                            </label>
+                            <input
+                              required
+                              placeholder="VD: Deluxe Sông Hương"
+                              value={rtForm.name}
+                              onChange={(e) => setRtForm({ ...rtForm, name: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
 
-                          <input
-                            placeholder="Loại giường (VD: 1 Giường đôi King)"
-                            value={rtForm.bedType}
-                            onChange={(e) => setRtForm({ ...rtForm, bedType: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
-                          <select
-                            value={rtForm.bookingMode}
-                            onChange={(e) => setRtForm({ ...rtForm, bookingMode: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          >
-                            <option value="HOURLY">Theo giờ (HOURLY)</option>
-                            <option value="OVERNIGHT">Qua đêm (OVERNIGHT)</option>
-                            <option value="DAILY">Theo ngày (DAILY)</option>
-                          </select>
-                          <input
-                            required
-                            placeholder="Tên gói giá *"
-                            value={rtForm.packageName}
-                            onChange={(e) => setRtForm({ ...rtForm, packageName: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
-                          <input
-                            type="number"
-                            required
-                            placeholder="Giá gốc gói (VNĐ) *"
-                            value={rtForm.price}
-                            onChange={(e) => setRtForm({ ...rtForm, price: e.target.value })}
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Phân loại phòng
+                            </label>
+                            <select
+                              value={rtForm.roomType}
+                              onChange={(e) => setRtForm({ ...rtForm, roomType: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            >
+                              {ROOM_TYPES.map((t) => (
+                                <option key={t} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Số phòng đầu tiên *
+                            </label>
+                            <input
+                              required
+                              placeholder="VD: P.201"
+                              value={rtForm.roomNumber}
+                              onChange={(e) => setRtForm({ ...rtForm, roomNumber: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Diện tích (m²)
+                            </label>
+                            <input
+                              type="number"
+                              min="5"
+                              value={rtForm.area}
+                              onChange={(e) => setRtForm({ ...rtForm, area: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Loại combo đầu tiên
+                            </label>
+                            <select
+                              value={rtForm.bookingMode}
+                              onChange={(e) => setRtForm({ ...rtForm, bookingMode: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            >
+                              <option value="HOURLY">Combo theo giờ (HOURLY)</option>
+                              <option value="OVERNIGHT">Combo qua đêm (OVERNIGHT)</option>
+                              <option value="DAILY">Combo theo ngày (DAILY)</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Tên combo *
+                            </label>
+                            <input
+                              required
+                              placeholder="VD: Combo 2 giờ đầu"
+                              value={rtForm.packageName}
+                              onChange={(e) => setRtForm({ ...rtForm, packageName: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Giá gốc combo (VNĐ) *
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              required
+                              value={rtForm.price}
+                              onChange={(e) => setRtForm({ ...rtForm, price: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-bold text-slate-700">
+                              Dịch vụ kèm theo
+                            </label>
+                            <input
+                              placeholder="Wifi miễn phí, Nước suối"
+                              value={rtForm.includedServices}
+                              onChange={(e) =>
+                                setRtForm({ ...rtForm, includedServices: e.target.value })
+                              }
+                              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                            />
+                          </div>
 
                           {rtForm.bookingMode === 'HOURLY' && (
                             <>
-                              <input
-                                type="number"
-                                min="1"
-                                placeholder="Số giờ cơ bản (VD: 2)"
-                                value={rtForm.baseHours}
-                                onChange={(e) =>
-                                  setRtForm({ ...rtForm, baseHours: e.target.value })
-                                }
-                                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                              />
-                              <input
-                                type="number"
-                                min="0"
-                                placeholder="Phụ thu mỗi giờ thêm (VNĐ)"
-                                value={rtForm.extraHourPrice}
-                                onChange={(e) =>
-                                  setRtForm({ ...rtForm, extraHourPrice: e.target.value })
-                                }
-                                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                              />
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Số giờ của combo (VD: 2, 4)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={rtForm.baseHours}
+                                  onChange={(e) =>
+                                    setRtForm({ ...rtForm, baseHours: e.target.value })
+                                  }
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Phụ thu mỗi giờ thêm (VNĐ)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={rtForm.extraHourPrice}
+                                  onChange={(e) =>
+                                    setRtForm({ ...rtForm, extraHourPrice: e.target.value })
+                                  }
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
                             </>
                           )}
 
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            placeholder="% Lợi nhuận riêng (tuỳ chọn)"
-                            value={rtForm.profitPercent}
-                            onChange={(e) =>
-                              setRtForm({ ...rtForm, profitPercent: e.target.value })
-                            }
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
-                          <input
-                            placeholder="Dịch vụ kèm theo (cách nhau dấu phẩy)"
-                            value={rtForm.includedServices}
-                            onChange={(e) =>
-                              setRtForm({ ...rtForm, includedServices: e.target.value })
-                            }
-                            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                          />
+                          {rtForm.bookingMode === 'OVERNIGHT' && (
+                            <>
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Giờ nhận qua đêm
+                                </label>
+                                <input
+                                  type="time"
+                                  value={rtForm.overnightStartTime}
+                                  onChange={(e) =>
+                                    setRtForm({ ...rtForm, overnightStartTime: e.target.value })
+                                  }
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                  Giờ trả hôm sau
+                                </label>
+                                <input
+                                  type="time"
+                                  value={rtForm.overnightEndTime}
+                                  onChange={(e) =>
+                                    setRtForm({ ...rtForm, overnightEndTime: e.target.value })
+                                  }
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
 
-                        {/* Tiện ích của hạng phòng */}
                         <div className="space-y-1.5">
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
                             <Sparkles size={13} className="text-teal-600" /> Tiện ích riêng của hạng phòng
@@ -932,7 +1333,6 @@ export default function AccommodationsPage() {
                           </div>
                         </div>
 
-                        {/* Upload hình ảnh phòng */}
                         <MediaUploader
                           mediaList={rtForm.media}
                           onChange={(nextMedia) => setRtForm({ ...rtForm, media: nextMedia })}
@@ -956,7 +1356,7 @@ export default function AccommodationsPage() {
                     {/* Danh sách các hạng phòng hiện có */}
                     {loadingRoomsAccId === acc._id ? (
                       <div className="rounded-xl bg-white p-6 text-center text-sm text-slate-400">
-                        Đang tải hạng phòng &amp; gói giá...
+                        Đang tải hạng phòng &amp; combo giá...
                       </div>
                     ) : roomTypes.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
@@ -974,7 +1374,6 @@ export default function AccommodationsPage() {
                               key={rt._id}
                               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
                             >
-                              {/* Tiêu đề hạng phòng + nút Thêm phòng + nút Hình ảnh phòng */}
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                                 <div className="flex items-center gap-3">
                                   {rtCover ? (
@@ -1009,7 +1408,7 @@ export default function AccommodationsPage() {
                                     className="px-3 py-1.5 text-xs"
                                     onClick={() => {
                                       setUnitFormTargetRtId(isAddingUnitHere ? null : rt._id);
-                                      setPkgTarget(null);
+                                      resetPackagePanel();
                                       setMediaTargetRt(null);
                                     }}
                                   >
@@ -1026,68 +1425,130 @@ export default function AccommodationsPage() {
                                       } else {
                                         setMediaTargetRt(rt);
                                         setRtMediaDraft(rt.media || []);
-                                        setPkgTarget(null);
+                                        resetPackagePanel();
                                         setUnitFormTargetRtId(null);
                                       }
                                     }}
                                   >
                                     <ImageIcon size={14} /> Hình ảnh phòng ({(rt.media || []).length})
                                   </Button>
+
+                                  <Button
+                                    type="button"
+                                    variant="danger"
+                                    disabled={submitting}
+                                    className="px-3 py-1.5 text-xs"
+                                    onClick={() => handleDeleteRoomType(rt, acc._id)}
+                                  >
+                                    <Trash2 size={14} /> Xóa hạng
+                                  </Button>
                                 </div>
                               </div>
 
-                              {/* Form Thêm phòng cụ thể ngay dưới hạng phòng */}
                               {isAddingUnitHere && (
                                 <form
                                   onSubmit={(e) => handleCreateRoomUnit(e, acc._id)}
-                                  className="grid grid-cols-1 gap-2.5 rounded-xl border border-teal-200 bg-teal-50/40 p-3 sm:grid-cols-5"
+                                  className="grid grid-cols-1 gap-2.5 rounded-xl border border-teal-200 bg-teal-50/40 p-3 sm:grid-cols-6"
                                 >
-                                  <input
-                                    required
-                                    placeholder="Số phòng (VD: P.202) *"
-                                    value={newUnitForm.roomNumber}
-                                    onChange={(e) =>
-                                      setNewUnitForm({ ...newUnitForm, roomNumber: e.target.value })
-                                    }
-                                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                  />
-                                  <input
-                                    type="number"
-                                    placeholder="Tầng (VD: 2)"
-                                    value={newUnitForm.floor}
-                                    onChange={(e) =>
-                                      setNewUnitForm({ ...newUnitForm, floor: e.target.value })
-                                    }
-                                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                  />
-                                  <select
-                                    value={newUnitForm.bookingMode}
-                                    onChange={(e) =>
-                                      setNewUnitForm({ ...newUnitForm, bookingMode: e.target.value })
-                                    }
-                                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                  >
-                                    <option value="OVERNIGHT">Qua đêm (OVERNIGHT)</option>
-                                    <option value="HOURLY">Theo giờ (HOURLY)</option>
-                                    <option value="DAILY">Theo ngày (DAILY)</option>
-                                  </select>
-                                  <input
-                                    type="number"
-                                    required
-                                    placeholder="Giá gốc (VNĐ) *"
-                                    value={newUnitForm.price}
-                                    onChange={(e) =>
-                                      setNewUnitForm({ ...newUnitForm, price: e.target.value })
-                                    }
-                                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                                  />
-                                  <Button type="submit" disabled={submitting} className="text-xs">
-                                    {submitting ? 'Đang thêm...' : 'Lưu phòng'}
-                                  </Button>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                      Số phòng *
+                                    </label>
+                                    <input
+                                      required
+                                      placeholder="VD: P.202"
+                                      value={newUnitForm.roomNumber}
+                                      onChange={(e) =>
+                                        setNewUnitForm({ ...newUnitForm, roomNumber: e.target.value })
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                      Tầng
+                                    </label>
+                                    <input
+                                      type="number"
+                                      placeholder="VD: 2"
+                                      value={newUnitForm.floor}
+                                      onChange={(e) =>
+                                        setNewUnitForm({ ...newUnitForm, floor: e.target.value })
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                      Kiểu combo
+                                    </label>
+                                    <select
+                                      value={newUnitForm.bookingMode}
+                                      onChange={(e) =>
+                                        setNewUnitForm({ ...newUnitForm, bookingMode: e.target.value })
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                                    >
+                                      <option value="OVERNIGHT">Qua đêm (19:00→12:00)</option>
+                                      <option value="HOURLY">Theo giờ (HOURLY)</option>
+                                      <option value="DAILY">Theo ngày (DAILY)</option>
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                      Giá gốc combo (VNĐ) *
+                                    </label>
+                                    <input
+                                      type="number"
+                                      required
+                                      value={newUnitForm.price}
+                                      onChange={(e) =>
+                                        setNewUnitForm({ ...newUnitForm, price: e.target.value })
+                                      }
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                                    />
+                                  </div>
+                                  {newUnitForm.bookingMode === 'HOURLY' && (
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Số giờ / Phụ thu/h
+                                      </label>
+                                      <div className="grid grid-cols-2 gap-1">
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          value={newUnitForm.baseHours}
+                                          onChange={(e) =>
+                                            setNewUnitForm({
+                                              ...newUnitForm,
+                                              baseHours: e.target.value,
+                                            })
+                                          }
+                                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                                        />
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={newUnitForm.extraHourPrice}
+                                          onChange={(e) =>
+                                            setNewUnitForm({
+                                              ...newUnitForm,
+                                              extraHourPrice: e.target.value,
+                                            })
+                                          }
+                                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+                                  <div className="flex items-end">
+                                    <Button type="submit" disabled={submitting} className="w-full text-xs">
+                                      {submitting ? 'Đang thêm...' : 'Lưu phòng'}
+                                    </Button>
+                                  </div>
                                 </form>
                               )}
 
-                              {/* Khung Upload & quản lý hình ảnh phòng của hạng phòng */}
                               {isEditingMediaHere && (
                                 <form
                                   onSubmit={(e) => handleSaveRoomTypeMedia(e, acc._id)}
@@ -1125,10 +1586,9 @@ export default function AccommodationsPage() {
                                 </form>
                               )}
 
-                              {/* Danh sách các phòng cụ thể & gói giá */}
                               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 {(rt.roomUnits || []).map((unit) => {
-                                  const isAddingPkgHere =
+                                  const isPanelOpenHere =
                                     pkgTarget?.roomTypeId === rt._id &&
                                     pkgTarget?.unitId === unit._id;
 
@@ -1137,7 +1597,7 @@ export default function AccommodationsPage() {
                                       key={unit._id}
                                       className="rounded-xl border border-slate-200 bg-slate-50/80 p-3"
                                     >
-                                      <div className="flex items-center justify-between">
+                                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                                         <span className="text-sm font-bold text-slate-800">
                                           Phòng {unit.roomNumber}
                                           {unit.floor ? (
@@ -1146,20 +1606,26 @@ export default function AccommodationsPage() {
                                             </span>
                                           ) : null}
                                         </span>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setPkgTarget(
-                                              isAddingPkgHere
-                                                ? null
-                                                : { roomTypeId: rt._id, unitId: unit._id }
-                                            );
-                                            setPkgForm(INITIAL_PKG_FORM);
-                                          }}
-                                          className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-100"
-                                        >
-                                          <PackagePlus size={13} /> Thêm gói
-                                        </button>
+                                        <div className="flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openAddPackageForm(rt._id, unit._id, 'HOURLY')
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                          >
+                                            <PackagePlus size={12} /> + Combo giờ
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openAddPackageForm(rt._id, unit._id, 'DAILY')
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-100"
+                                          >
+                                            <PackagePlus size={12} /> + Combo ngày
+                                          </button>
+                                        </div>
                                       </div>
 
                                       <div className="mt-2 space-y-1.5">
@@ -1183,75 +1649,205 @@ export default function AccommodationsPage() {
                                               Gốc: {formatVND(pkg.price)} (+
                                               {pkg.effectiveProfitPercent ?? 0}%)
                                               {pkg.bookingMode === 'HOURLY' &&
-                                                ` • ${pkg.baseHours || pkg.minHours || 2}h đầu, thêm ${formatVND(
+                                                ` • Combo ${pkg.baseHours || pkg.minHours || 2}h, phụ thu ${formatVND(
                                                   pkg.extraHourPrice || 0
                                                 )}/h`}
+                                              {pkg.bookingMode === 'OVERNIGHT' &&
+                                                ` • Khung ${pkg.overnightStartTime || '19:00'} → ${
+                                                  pkg.overnightEndTime || '12:00'
+                                                }`}
                                             </div>
                                             {pkg.includedServices?.length > 0 && (
                                               <div className="mt-0.5 text-[11px] text-slate-500">
                                                 {pkg.includedServices.join(' • ')}
                                               </div>
                                             )}
+
+                                            <div className="mt-2 flex items-center justify-end gap-2 border-t border-slate-100 pt-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  openEditPackageForm(rt._id, unit._id, pkg)
+                                                }
+                                                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
+                                              >
+                                                <Pencil size={11} /> Sửa combo
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={submitting}
+                                                onClick={() =>
+                                                  handleDeletePackage(rt._id, unit._id, pkg, acc._id)
+                                                }
+                                                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                                              >
+                                                <Trash2 size={11} /> Xóa combo
+                                              </button>
+                                            </div>
                                           </div>
                                         ))}
                                       </div>
 
-                                      {/* Form Thêm gói giá mới ngay dưới phòng */}
-                                      {isAddingPkgHere && (
+                                      {/* Form Thêm / Sửa combo */}
+                                      {isPanelOpenHere && (
                                         <form
-                                          onSubmit={(e) => handleAddPackage(e, acc._id)}
-                                          className="mt-2.5 space-y-2 rounded-xl border border-teal-200 bg-white p-3"
+                                          onSubmit={(e) => handleSavePackage(e, acc._id)}
+                                          className="mt-2.5 space-y-2.5 rounded-xl border border-teal-200 bg-white p-3"
                                         >
-                                          <input
-                                            required
-                                            placeholder="Tên gói mới (VD: Nghỉ qua đêm)"
-                                            value={pkgForm.name}
-                                            onChange={(e) =>
-                                              setPkgForm({ ...pkgForm, name: e.target.value })
-                                            }
-                                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                                          />
+                                          <div className="text-[11px] font-extrabold uppercase text-teal-800">
+                                            {editingPkgId ? 'Sửa combo giá' : 'Thêm combo giá mới'}
+                                          </div>
+
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                              Tên combo *
+                                            </label>
+                                            <input
+                                              required
+                                              placeholder="VD: Combo 4 giờ hoặc Combo qua đêm"
+                                              value={pkgForm.name}
+                                              onChange={(e) =>
+                                                setPkgForm({ ...pkgForm, name: e.target.value })
+                                              }
+                                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                                            />
+                                          </div>
+
                                           <div className="grid grid-cols-2 gap-2">
-                                            <select
-                                              value={pkgForm.bookingMode}
+                                            <div>
+                                              <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                                Loại combo
+                                              </label>
+                                              <select
+                                                value={pkgForm.bookingMode}
+                                                onChange={(e) =>
+                                                  setPkgForm({
+                                                    ...pkgForm,
+                                                    bookingMode: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                                              >
+                                                <option value="HOURLY">HOURLY (Theo giờ)</option>
+                                                <option value="OVERNIGHT">OVERNIGHT (Qua đêm)</option>
+                                                <option value="DAILY">DAILY (Theo ngày)</option>
+                                              </select>
+                                            </div>
+
+                                            <div>
+                                              <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                                Giá gốc (VNĐ) *
+                                              </label>
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                required
+                                                value={pkgForm.price}
+                                                onChange={(e) =>
+                                                  setPkgForm({ ...pkgForm, price: e.target.value })
+                                                }
+                                                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+                                              />
+                                            </div>
+                                          </div>
+
+                                          {pkgForm.bookingMode === 'HOURLY' && (
+                                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-2">
+                                              <div>
+                                                <label className="mb-1 block text-[11px] font-bold text-amber-900">
+                                                  Số giờ combo (VD: 2, 4)
+                                                </label>
+                                                <input
+                                                  type="number"
+                                                  min="1"
+                                                  value={pkgForm.baseHours}
+                                                  onChange={(e) =>
+                                                    setPkgForm({
+                                                      ...pkgForm,
+                                                      baseHours: e.target.value,
+                                                    })
+                                                  }
+                                                  className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label className="mb-1 block text-[11px] font-bold text-amber-900">
+                                                  Phụ thu giờ thêm (VNĐ/h)
+                                                </label>
+                                                <input
+                                                  type="number"
+                                                  min="0"
+                                                  value={pkgForm.extraHourPrice}
+                                                  onChange={(e) =>
+                                                    setPkgForm({
+                                                      ...pkgForm,
+                                                      extraHourPrice: e.target.value,
+                                                    })
+                                                  }
+                                                  className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          {pkgForm.bookingMode === 'OVERNIGHT' && (
+                                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-indigo-200 bg-indigo-50/50 p-2">
+                                              <div>
+                                                <label className="mb-1 block text-[11px] font-bold text-indigo-900">
+                                                  Giờ nhận (mặc định 19:00)
+                                                </label>
+                                                <input
+                                                  type="time"
+                                                  value={pkgForm.overnightStartTime}
+                                                  onChange={(e) =>
+                                                    setPkgForm({
+                                                      ...pkgForm,
+                                                      overnightStartTime: e.target.value,
+                                                    })
+                                                  }
+                                                  className="w-full rounded-lg border border-indigo-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label className="mb-1 block text-[11px] font-bold text-indigo-900">
+                                                  Giờ trả hôm sau (12:00)
+                                                </label>
+                                                <input
+                                                  type="time"
+                                                  value={pkgForm.overnightEndTime}
+                                                  onChange={(e) =>
+                                                    setPkgForm({
+                                                      ...pkgForm,
+                                                      overnightEndTime: e.target.value,
+                                                    })
+                                                  }
+                                                  className="w-full rounded-lg border border-indigo-300 bg-white px-2 py-1 text-xs"
+                                                />
+                                              </div>
+                                            </div>
+                                          )}
+
+                                          <div>
+                                            <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                              Dịch vụ kèm theo
+                                            </label>
+                                            <input
+                                              placeholder="VD: Ăn sáng, Dọn phòng hằng ngày"
+                                              value={pkgForm.includedServices}
                                               onChange={(e) =>
                                                 setPkgForm({
                                                   ...pkgForm,
-                                                  bookingMode: e.target.value,
+                                                  includedServices: e.target.value,
                                                 })
                                               }
-                                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
-                                            >
-                                              <option value="HOURLY">HOURLY</option>
-                                              <option value="OVERNIGHT">OVERNIGHT</option>
-                                              <option value="DAILY">DAILY</option>
-                                            </select>
-                                            <input
-                                              type="number"
-                                              required
-                                              placeholder="Giá gốc (VNĐ)"
-                                              value={pkgForm.price}
-                                              onChange={(e) =>
-                                                setPkgForm({ ...pkgForm, price: e.target.value })
-                                              }
-                                              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                                             />
                                           </div>
-                                          <input
-                                            placeholder="Dịch vụ kèm theo"
-                                            value={pkgForm.includedServices}
-                                            onChange={(e) =>
-                                              setPkgForm({
-                                                ...pkgForm,
-                                                includedServices: e.target.value,
-                                              })
-                                            }
-                                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                                          />
+
                                           <div className="flex justify-end gap-1.5">
                                             <button
                                               type="button"
-                                              onClick={() => setPkgTarget(null)}
+                                              onClick={resetPackagePanel}
                                               className="rounded-lg px-2.5 py-1 text-xs text-slate-500 hover:bg-slate-100"
                                             >
                                               Hủy
@@ -1262,7 +1858,7 @@ export default function AccommodationsPage() {
                                               disabled={submitting}
                                               className="px-3 py-1 text-xs"
                                             >
-                                              Lưu gói
+                                              {editingPkgId ? 'Cập nhật combo' : 'Lưu combo'}
                                             </Button>
                                           </div>
                                         </form>

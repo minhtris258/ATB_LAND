@@ -16,6 +16,8 @@ import RoomTypeRoutes from './routes/roomTypeRoutes.js';
 import RatingRoutes from './routes/ratingRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -48,7 +50,7 @@ app.use('/api', RoomTypeRoutes);
 app.use('/api', RatingRoutes);
 app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
-
+app.use('/api/users', userRoutes);
 
 // Khởi chạy kết nối MongoDB & Server
 connectDatabase(MONGO_URI)

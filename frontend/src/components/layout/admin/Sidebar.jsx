@@ -10,11 +10,13 @@ import {
   ChevronRight,
   X,
   Percent,
+  Users,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 
 const MENU_ITEMS = [
   { label: 'Tổng quan', path: '/admin', icon: LayoutDashboard },
+  { label: 'Người dùng', path: '/admin/users', icon: Users },
   { label: 'Khách sạn & Resort', path: '/admin/accommodations', icon: Building2 },
   { label: 'Phòng trọ & Căn hộ', path: '/admin/rental-rooms', icon: House },
   { label: 'Tiện ích & Dịch vụ', path: '/admin/amenities', icon: Sparkles },

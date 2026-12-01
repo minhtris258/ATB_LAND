@@ -3,27 +3,38 @@ import mongoose from 'mongoose';
 const ratePackageSchema = new mongoose.Schema(
   {
     code: { type: String, trim: true, uppercase: true, default: '' },
-    name: { type: String, required: [true, 'Vui lòng nhập tên gói giá'], trim: true },
-    // Hình thức đặt phòng: Đặt theo giờ | Đặt qua đêm | Đặt theo ngày
+    name: { type: String, required: [true, 'Vui lòng nhập tên gói/combo'], trim: true },
+    // HOURLY: Combo theo giờ (2h, 4h, 6h...) | OVERNIGHT: Combo qua đêm (19:00 -> 12:00) | DAILY: Combo theo ngày
     bookingMode: {
       type: String,
       enum: ['HOURLY', 'OVERNIGHT', 'DAILY'],
       default: 'OVERNIGHT',
       required: true,
     },
-    // Số giờ tối thiểu (nếu bookingMode = HOURLY, VD: 2 giờ đầu)
+    // Dùng cho HOURLY: số giờ của combo (VD: 2 giờ, 4 giờ, 6 giờ)
+    baseHours: { type: Number, default: 2, min: 1 },
     minHours: { type: Number, default: 2, min: 1 },
-    // Giá phụ thu mỗi giờ tiếp theo (nếu bookingMode = HOURLY)
     extraHourPrice: { type: Number, default: 0, min: 0 },
+    // Dùng cho OVERNIGHT: mặc định 19:00 -> 12:00 hôm sau
+    overnightStartTime: { type: String, trim: true, default: '19:00' },
+    overnightEndTime: { type: String, trim: true, default: '12:00' },
+    // Dùng cho DAILY: số ngày tối thiểu áp dụng combo (mặc định 1 ngày)
+    minDays: { type: Number, default: 1, min: 1 },
     price: {
       type: Number,
-      required: [true, 'Vui lòng nhập mức giá của gói'],
-      min: [0, 'Giá gói không được nhỏ hơn 0'],
+      required: [true, 'Vui lòng nhập mức giá của combo'],
+      min: [0, 'Giá combo không được nhỏ hơn 0'],
     },
     originalPrice: {
       type: Number,
       min: [0, 'Giá gốc không được nhỏ hơn 0'],
       default: null,
+    },
+    profitPercent: {
+      type: Number,
+      default: null,
+      min: [0, '% lợi nhuận không được nhỏ hơn 0'],
+      max: [200, '% lợi nhuận không được vượt quá 200%'],
     },
     includedServices: [{ type: String, trim: true }],
     includedAmenityIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Amenity' }],
@@ -61,13 +72,7 @@ const roomUnitSchema = new mongoose.Schema(
       type: [ratePackageSchema],
       validate: {
         validator: (arr) => Array.isArray(arr) && arr.length > 0,
-        message: 'Mỗi phòng cần có ít nhất 1 gói giá',
-      },
-      profitPercent: {
-        type: Number,
-        default: null, // null = kế thừa pricing.defaultProfitPercent của Accommodation; nếu nhập số (VD: 15) thì ưu tiên gói này
-        min: [0, '% lợi nhuận không được nhỏ hơn 0'],
-        max: [100, '% lợi nhuận không được vượt quá 100%'],
+        message: 'Mỗi phòng cần có ít nhất 1 combo/gói giá',
       },
     },
     notes: { type: String, trim: true, default: '' },

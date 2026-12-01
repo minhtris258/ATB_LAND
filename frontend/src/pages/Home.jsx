@@ -2,18 +2,32 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import HeroSearch from '../components/layout/user/HeroSearch';
 import NearbyMapSection from '../components/map/NearbyMapSection';
+import { api, getAuthToken } from '../api';
+import { formatVND } from '../lib/utils';
 
 const DISTRICTS_BY_CITY = {
-  'Hà Nội': ['Cầu Giấy', 'Đống Đa', 'Tây Hồ', 'Hoàn Kiếm', 'Ba Đình'],
-  'TP. Hồ Chí Minh': ['Bình Thạnh', 'Quận 1', 'TP. Thủ Đức', 'Quận 7', 'Phú Nhuận'],
+  'Thành phố Huế': ['Quận Thuận Hóa', 'Quận Phú Xuân', 'Thị xã Hương Thủy', 'Huyện Phú Lộc'],
   'Huế': ['Thuận Hóa', 'Phú Xuân', 'Vỹ Dạ', 'Lăng Cô', 'Thuận An'],
+  'Thành phố Hà Nội': ['Quận Hoàn Kiếm', 'Quận Cầu Giấy', 'Quận Tây Hồ'],
+  'Hà Nội': ['Cầu Giấy', 'Đống Đa', 'Tây Hồ', 'Hoàn Kiếm', 'Ba Đình'],
+  'Thành phố Hồ Chí Minh': ['Quận 1', 'Quận Bình Thạnh', 'Phú Nhuận'],
+  'TP. Hồ Chí Minh': ['Bình Thạnh', 'Quận 1', 'TP. Thủ Đức', 'Quận 7', 'Phú Nhuận'],
 };
 
 const FEATURED_CITIES = [
   {
+    name: 'Huế',
+    queryCity: 'Huế',
+    region: 'Miền Trung',
+    districts: 'Thuận Hóa, Phú Xuân, Vỹ Dạ, Lăng Cô, Thuận An',
+    priceRange: '0.9 – 4.5 triệu',
+    image:
+      'https://focusasiatravel.vn/wp-content/uploads/2018/09/Kinh-th%C3%A0nh-Hu%E1%BA%BF1.jpg',
+  },
+  {
     name: 'Hà Nội',
+    queryCity: 'Hà Nội',
     region: 'Miền Bắc',
-    available: '128 chỗ ở trống',
     districts: 'Cầu Giấy, Đống Đa, Tây Hồ, Hoàn Kiếm, Ba Đình',
     priceRange: '1.1 – 5.2 triệu',
     image:
@@ -21,164 +35,132 @@ const FEATURED_CITIES = [
   },
   {
     name: 'TP. Hồ Chí Minh',
+    queryCity: 'TP. Hồ Chí Minh',
     region: 'Miền Nam',
-    available: '154 chỗ ở trống',
     districts: 'Bình Thạnh, Quận 1, TP. Thủ Đức, Quận 7, Phú Nhuận',
     priceRange: '1.4 – 6.8 triệu',
     image:
       'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80',
   },
-  {
-    name: 'Huế',
-    region: 'Miền Trung',
-    available: '82 chỗ ở trống',
-    districts: 'Thuận Hóa, Phú Xuân, Vỹ Dạ, Lăng Cô, Thuận An',
-    priceRange: '0.9 – 4.5 triệu',
-    image:
-      'https://focusasiatravel.vn/wp-content/uploads/2018/09/Kinh-th%C3%A0nh-Hu%E1%BA%BF1.jpg',
-  },
-];
-
-const INITIAL_LISTINGS = [
-  {
-    id: 'room-1',
-    category: 'ROOM',
-    title: 'Studio Full Nội Thất Gần Công Viên Cầu Giấy',
-    city: 'Hà Nội',
-    district: 'Cầu Giấy',
-    address: 'Ngõ 120 Trần Thái Tông, Cầu Giấy, Hà Nội',
-    price: 4200000,
-    priceLabel: '4.2 triệu / tháng',
-    area: 32,
-    amenities: ['Điều hòa', 'Wifi', 'Ban công'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-        caption: 'Không gian phòng khách & giường ngủ',
-      },
-    ],
-    description: 'Phòng studio thoáng sáng, giờ giấc tự do, thang máy và camera 24/7.',
-  },
-  {
-    id: 'room-2',
-    category: 'ROOM',
-    title: 'Căn Hộ Dịch Vụ Ban Công Thoáng Gần Hàng Xanh',
-    city: 'TP. Hồ Chí Minh',
-    district: 'Bình Thạnh',
-    address: '215 Điện Biên Phủ, Bình Thạnh, TP. Hồ Chí Minh',
-    price: 5500000,
-    priceLabel: '5.5 triệu / tháng',
-    area: 38,
-    amenities: ['Điều hòa', 'Wifi', 'Ban công', 'Bãi đỗ xe'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
-        caption: 'Ban công đón nắng & khu bếp nhỏ',
-      },
-    ],
-    description: 'Thuận tiện di chuyển sang Quận 1 và Thủ Đức, hỗ trợ xem phòng trực tiếp.',
-  },
-  {
-    id: 'room-3',
-    category: 'ROOM',
-    title: 'Phòng Trọ Yên Tĩnh Gần Sông Hương',
-    city: 'Huế',
-    district: 'Thuận Hóa',
-    address: '48 Lê Lợi, Thuận Hóa, Huế',
-    price: 1800000,
-    priceLabel: '1.8 triệu / tháng',
-    area: 25,
-    amenities: ['Điều hòa', 'Wifi'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80',
-        caption: 'Phòng gọn gàng, sạch sẽ',
-      },
-    ],
-    description: 'Khu dân cư an ninh, gần trường học và trung tâm thành phố Huế.',
-  },
-  {
-    id: 'stay-1',
-    category: 'HOTEL',
-    title: 'Boutique Hotel Phố Cổ Hoàn Kiếm',
-    city: 'Hà Nội',
-    district: 'Hoàn Kiếm',
-    address: '34 Hàng Bè, Hoàn Kiếm, Hà Nội',
-    price: 1150000,
-    priceLabel: '1.15 triệu / đêm',
-    area: 30,
-    stars: 4,
-    amenities: ['Điều hòa', 'Wifi', 'Ăn sáng'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-        caption: 'Phòng nghỉ tiêu chuẩn khách sạn',
-      },
-    ],
-    description: 'Vị trí trung tâm phố cổ, nhận phòng linh hoạt, không thu cọc trước.',
-  },
-  {
-    id: 'stay-2',
-    category: 'RESORT',
-    title: 'Lagoon & Beach Resort Lăng Cô',
-    city: 'Huế',
-    district: 'Lăng Cô',
-    address: 'Biển Lăng Cô, Huế',
-    price: 2400000,
-    priceLabel: '2.4 triệu / đêm',
-    area: 54,
-    stars: 5,
-    amenities: ['Điều hòa', 'Wifi', 'Bể bơi', 'Bãi đỗ xe', 'Ăn sáng'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=900&q=80',
-        caption: 'Hồ bơi & không gian nghỉ dưỡng',
-      },
-    ],
-    description: 'Không gian nghỉ dưỡng ven biển yên bình, phù hợp gia đình và cặp đôi.',
-  },
-  {
-    id: 'stay-3',
-    category: 'HOTEL',
-    title: 'City Center Suite Quận 1',
-    city: 'TP. Hồ Chí Minh',
-    district: 'Quận 1',
-    address: '89 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
-    price: 1650000,
-    priceLabel: '1.65 triệu / đêm',
-    area: 35,
-    stars: 4,
-    amenities: ['Điều hòa', 'Wifi', 'Bể bơi', 'Ăn sáng'],
-    images: [
-      {
-        url: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=900&q=80',
-        caption: 'Phòng suite hiện đại trung tâm',
-      },
-    ],
-    description: 'Gần các tuyến phố đi bộ, nhà hàng và trung tâm thương mại.',
-  },
 ];
 
 function matchPriceRange(price, range) {
+  const num = Number(price || 0);
   switch (range) {
     case 'UNDER_2M':
-      return price < 2000000;
+      return num < 2000000;
     case '2M_TO_4M':
-      return price >= 2000000 && price <= 4000000;
+      return num >= 2000000 && num <= 4000000;
     case '4M_TO_6M':
-      return price > 4000000 && price <= 6000000;
+      return num > 4000000 && num <= 6000000;
     case 'OVER_6M':
-      return price > 6000000;
+      return num > 6000000;
     default:
       return true;
   }
+}
+
+function getDetailRoute(item) {
+  const identifier = item.slug || item.id;
+  return item.entityType === 'RENTAL_ROOM'
+    ? `/phong-tro/${identifier}`
+    : `/nha-nghi/${identifier}`;
+}
+
+function normalizeAccommodation(item) {
+  const rawPrice = Number(item.pricing?.minNightlyPrice || 0);
+  const amenityNames = (item.amenityIds || [])
+    .map((am) => (typeof am === 'object' ? am.name : ''))
+    .filter(Boolean);
+
+  return {
+    id: String(item._id),
+    slug: item.slug || item._id,
+    entityType: 'ACCOMMODATION',
+    category: String(item.category || 'HOTEL').toUpperCase(),
+    title: item.title || 'Cơ sở lưu trú',
+    city: item.location?.city || '',
+    district: item.location?.district || item.location?.ward || '',
+    address: [
+      item.location?.addressDetail,
+      item.location?.ward,
+      item.location?.district,
+      item.location?.city,
+    ]
+      .filter(Boolean)
+      .join(', '),
+    price: rawPrice,
+    priceLabel: rawPrice > 0 ? `${formatVND(rawPrice)} / đêm` : 'Liên hệ giá phòng',
+    area: Number(item.specs?.area || 30),
+    stars: Number(item.specs?.starRating || 4),
+    amenities: amenityNames,
+    images:
+      Array.isArray(item.media) && item.media.length > 0
+        ? item.media.map((m) => ({
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
+        : [
+            {
+              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
+    description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
+  };
+}
+
+function normalizeRentalRoom(item) {
+  const monthly = Number(item.pricing?.monthlyRent || 0);
+  const amenityNames = (item.amenityIds || [])
+    .map((am) => (typeof am === 'object' ? am.name : ''))
+    .filter(Boolean);
+
+  return {
+    id: String(item._id),
+    slug: item.slug || item._id,
+    entityType: 'RENTAL_ROOM',
+    category: 'ROOM',
+    rentalCategory: item.category || 'BOARDING_ROOM',
+    title: item.title || 'Phòng trọ & Căn hộ',
+    city: item.location?.city || '',
+    district: item.location?.district || item.location?.ward || '',
+    address: [
+      item.location?.addressDetail,
+      item.location?.ward,
+      item.location?.district,
+      item.location?.city,
+    ]
+      .filter(Boolean)
+      .join(', '),
+    price: monthly,
+    priceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : 'Liên hệ giá thuê',
+    area: Number(item.specs?.area || 25),
+    amenities: amenityNames,
+    images:
+      Array.isArray(item.media) && item.media.length > 0
+        ? item.media.map((m) => ({
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
+        : [
+            {
+              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
+    description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
+  };
 }
 
 export default function Home() {
   const navigate = useNavigate();
   const cityScrollRef = useRef(null);
 
-  const [listings] = useState(INITIAL_LISTINGS);
+  const [listings, setListings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
   const [category, setCategory] = useState('ALL');
   const [city, setCity] = useState('ALL');
   const [district, setDistrict] = useState('ALL');
@@ -186,9 +168,8 @@ export default function Home() {
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [sortBy, setSortBy] = useState('featured');
   const [savedIds, setSavedIds] = useState([]);
+  const [savingId, setSavingId] = useState('');
   const [onlySaved, setOnlySaved] = useState(false);
-  const [selectedListing, setSelectedListing] = useState(null);
-  const [photoIndex, setPhotoIndex] = useState(0);
   const [toasts, setToasts] = useState([]);
 
   const showToast = (message) => {
@@ -199,12 +180,75 @@ export default function Home() {
     }, 2800);
   };
 
-  const availableDistricts = useMemo(() => {
-    if (city === 'ALL') {
-      return Object.values(DISTRICTS_BY_CITY).flat();
+  useEffect(() => {
+    let cancelled = false;
+    async function loadInitialData() {
+      setLoading(true);
+      setErrorMsg('');
+      try {
+        const token = getAuthToken();
+        const [accRes, rentalRes, meRes] = await Promise.all([
+          api.accommodations.getAll(),
+          api.rentalRooms.getAll(),
+          token && api.auth?.me ? api.auth.me().catch(() => null) : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const accList = (accRes.data || []).map(normalizeAccommodation);
+        const rentalList = (rentalRes.data || []).map(normalizeRentalRoom);
+        setListings([...rentalList, ...accList]);
+
+        const serverSaved =
+          meRes?.data?.savedListings || meRes?.user?.savedListings || meRes?.savedListings || [];
+        if (Array.isArray(serverSaved)) {
+          setSavedIds(
+            serverSaved.map((entry) =>
+              String(typeof entry === 'object' ? entry._id || entry.listingId : entry)
+            )
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err.message || 'Không thể tải danh sách chỗ ở từ máy chủ.');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-    return DISTRICTS_BY_CITY[city] || [];
-  }, [city]);
+
+    loadInitialData();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const availableDistricts = useMemo(() => {
+    const fromData = listings
+      .filter((item) => city === 'ALL' || String(item.city || '').includes(city))
+      .map((item) => item.district)
+      .filter(Boolean);
+
+    const fallback =
+      city === 'ALL'
+        ? Object.values(DISTRICTS_BY_CITY).flat()
+        : DISTRICTS_BY_CITY[city] || [];
+
+    return Array.from(new Set([...fromData, ...fallback]));
+  }, [listings, city]);
+
+  const cityCounts = useMemo(() => {
+    const counts = {};
+    for (const item of listings) {
+      const c = String(item.city || '');
+      if (c.includes('Huế')) counts['Huế'] = (counts['Huế'] || 0) + 1;
+      if (c.includes('Hà Nội')) counts['Hà Nội'] = (counts['Hà Nội'] || 0) + 1;
+      if (c.includes('Hồ Chí Minh')) counts['TP. Hồ Chí Minh'] = (counts['TP. Hồ Chí Minh'] || 0) + 1;
+    }
+    return counts;
+  }, [listings]);
 
   const handleCityChange = (e) => {
     setCity(e.target.value);
@@ -217,14 +261,44 @@ export default function Home() {
     );
   };
 
-  const toggleSaved = (id, e) => {
+  const toggleSaved = async (item, e) => {
     if (e) e.stopPropagation();
-    setSavedIds((prev) => {
-      const exists = prev.includes(id);
-      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
-      showToast(exists ? 'Đã bỏ lưu khỏi danh sách yêu thích' : 'Đã lưu vào danh sách yêu thích');
-      return next;
-    });
+    const id = String(item.id);
+    const token = getAuthToken();
+
+    if (!token) {
+      showToast('Vui lòng đăng nhập để lưu chỗ ở vào tài khoản');
+      navigate('/login');
+      return;
+    }
+
+    if (savingId === id) return;
+    const existed = savedIds.includes(id);
+
+    setSavedIds((prev) => (existed ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSavingId(id);
+
+    try {
+      if (api.auth?.toggleSavedListing) {
+        const res = await api.auth.toggleSavedListing(id, {
+          targetType: item.entityType,
+        });
+        const updatedList = res?.data?.savedListings || res?.savedListings;
+        if (Array.isArray(updatedList)) {
+          setSavedIds(
+            updatedList.map((entry) =>
+              String(typeof entry === 'object' ? entry._id || entry.listingId : entry)
+            )
+          );
+        }
+      }
+      showToast(existed ? 'Đã bỏ lưu khỏi danh sách yêu thích' : 'Đã lưu vào danh sách yêu thích');
+    } catch (err) {
+      setSavedIds((prev) => (existed ? [...prev, id] : prev.filter((x) => x !== id)));
+      showToast(err.message || 'Không thể cập nhật danh sách yêu thích');
+    } finally {
+      setSavingId('');
+    }
   };
 
   const resetAllFilters = () => {
@@ -247,13 +321,19 @@ export default function Home() {
   const filteredListings = useMemo(() => {
     const list = listings.filter((item) => {
       if (category !== 'ALL' && item.category !== category) return false;
-      if (city !== 'ALL' && item.city !== city) return false;
+      if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
+        return false;
+      }
       if (district !== 'ALL' && item.district !== district) return false;
       if (!matchPriceRange(item.price, priceRange)) return false;
       if (onlySaved && !savedIds.includes(item.id)) return false;
       if (
         selectedAmenities.length > 0 &&
-        !selectedAmenities.every((am) => item.amenities.includes(am))
+        !selectedAmenities.every((am) =>
+          (item.amenities || []).some((itemAm) =>
+            String(itemAm).toLowerCase().includes(String(am).toLowerCase())
+          )
+        )
       ) {
         return false;
       }
@@ -278,18 +358,14 @@ export default function Home() {
 
   const rooms = filteredListings.filter((item) => item.category === 'ROOM');
   const stays = filteredListings.filter(
-    (item) => item.category === 'HOTEL' || item.category === 'RESORT'
+    (item) =>
+      item.category === 'HOTEL' ||
+      item.category === 'RESORT' ||
+      item.category === 'HOMESTAY'
   );
 
-  useEffect(() => {
-    if (selectedListing) {
-      setPhotoIndex(0);
-    }
-  }, [selectedListing]);
-
-  const openDetailModal = (item) => {
-    setSelectedListing(item);
-    setPhotoIndex(0);
+  const handleGoToDetail = (item) => {
+    navigate(getDetailRoute(item));
   };
 
   const handleSearchSubmit = (e) => {
@@ -304,7 +380,7 @@ export default function Home() {
     return (
       <article
         key={item.id}
-        onClick={() => openDetailModal(item)}
+        onClick={() => handleGoToDetail(item)}
         className="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:border-teal-500 hover:shadow-lg"
       >
         <div>
@@ -316,9 +392,10 @@ export default function Home() {
             />
             <button
               type="button"
-              onClick={(e) => toggleSaved(item.id, e)}
+              onClick={(e) => toggleSaved(item, e)}
+              disabled={savingId === item.id}
               aria-label="Lưu yêu thích"
-              className="absolute right-3 top-3 rounded-full bg-white/90 p-2 shadow-sm transition hover:bg-white"
+              className="absolute right-3 top-3 rounded-full bg-white/90 p-2 shadow-sm transition hover:bg-white disabled:opacity-60"
             >
               <svg
                 className={`h-4 w-4 ${isSaved ? 'fill-current text-rose-500' : 'text-slate-400'}`}
@@ -334,9 +411,7 @@ export default function Home() {
 
           <div className="p-4">
             <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>
-                {item.district}, {item.city}
-              </span>
+              <span>{[item.district, item.city].filter(Boolean).join(', ')}</span>
               <span>{item.area} m²</span>
             </div>
             <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition group-hover:text-teal-700">
@@ -345,7 +420,7 @@ export default function Home() {
             <p className="mt-1 line-clamp-2 text-xs text-slate-500">{item.address}</p>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {item.amenities.slice(0, 3).map((am) => (
+              {(item.amenities || []).slice(0, 3).map((am) => (
                 <span
                   key={am}
                   className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
@@ -366,9 +441,6 @@ export default function Home() {
       </article>
     );
   };
-
-  const activePhotos = selectedListing?.images || [];
-  const currentPhoto = activePhotos[photoIndex] || activePhotos[0];
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
@@ -401,7 +473,7 @@ export default function Home() {
         onSearchSubmit={handleSearchSubmit}
       />
 
-      <NearbyMapSection />
+      {/* <NearbyMapSection /> */}
 
       {/* 3. THÀNH PHỐ NỔI BẬT */}
       <section id="thanh-pho-noi-bat" className="border-b border-slate-200 bg-white py-12 sm:py-16">
@@ -421,51 +493,56 @@ export default function Home() {
           </div>
 
           <div ref={cityScrollRef} className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {FEATURED_CITIES.map((cityItem) => (
-              <div
-                key={cityItem.name}
-                onClick={() => filterByFeaturedCity(cityItem.name)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') filterByFeaturedCity(cityItem.name);
-                }}
-                className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
-              >
-                <div>
-                  <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-slate-200">
-                    <img
-                      src={cityItem.image}
-                      alt={cityItem.name}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent" />
-                    <div className="absolute left-3 top-3">
-                      <span className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-bold text-teal-800">
-                        {cityItem.region}
-                      </span>
+            {FEATURED_CITIES.map((cityItem) => {
+              const count = cityCounts[cityItem.name] ?? 0;
+              return (
+                <div
+                  key={cityItem.name}
+                  onClick={() => filterByFeaturedCity(cityItem.queryCity)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') filterByFeaturedCity(cityItem.queryCity);
+                  }}
+                  className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
+                >
+                  <div>
+                    <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-slate-200">
+                      <img
+                        src={cityItem.image}
+                        alt={cityItem.name}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent" />
+                      <div className="absolute left-3 top-3">
+                        <span className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-bold text-teal-800">
+                          {cityItem.region}
+                        </span>
+                      </div>
+                      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-white">
+                        <h3 className="truncate text-xl font-extrabold">{cityItem.name}</h3>
+                        <span className="shrink-0 rounded-lg bg-emerald-500/90 px-2.5 py-1 text-xs font-bold">
+                          {loading ? '...' : `${count} chỗ ở`}
+                        </span>
+                      </div>
                     </div>
-                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-white">
-                      <h3 className="truncate text-xl font-extrabold">{cityItem.name}</h3>
-                      <span className="shrink-0 rounded-lg bg-emerald-500/90 px-2.5 py-1 text-xs font-bold">
-                        {cityItem.available}
-                      </span>
-                    </div>
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      <strong className="text-slate-800">Khu vực trọng điểm:</strong>{' '}
+                      {cityItem.districts}.
+                    </p>
                   </div>
-                  <p className="text-xs leading-relaxed text-slate-600">
-                    <strong className="text-slate-800">Khu vực trọng điểm:</strong> {cityItem.districts}.
-                  </p>
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 text-xs">
+                    <span className="text-slate-600">
+                      Giá phổ biến:{' '}
+                      <strong className="text-sm text-teal-700">{cityItem.priceRange}</strong>
+                    </span>
+                    <span className="font-bold text-teal-700 transition group-hover:translate-x-1">
+                      Xem phòng →
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 text-xs">
-                  <span className="text-slate-600">
-                    Giá phổ biến: <strong className="text-sm text-teal-700">{cityItem.priceRange}</strong>
-                  </span>
-                  <span className="font-bold text-teal-700 transition group-hover:translate-x-1">
-                    Xem phòng →
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -475,13 +552,21 @@ export default function Home() {
         id="danh-sach-cho-o"
         className="mx-auto max-w-7xl space-y-16 px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
       >
+        {errorMsg && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+            {errorMsg}
+          </div>
+        )}
+
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:p-5">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
               Cập nhật quỹ phòng theo thời gian thực
             </span>
             <p className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base">
-              Hiển thị {rooms.length} phòng trọ &amp; căn hộ và {stays.length} khách sạn &amp; resort
+              {loading
+                ? 'Đang tải dữ liệu từ hệ thống...'
+                : `Hiển thị ${rooms.length} phòng trọ & căn hộ và ${stays.length} khách sạn, resort & homestay`}
             </p>
           </div>
 
@@ -534,7 +619,11 @@ export default function Home() {
             </p>
           </div>
 
-          {rooms.length > 0 ? (
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-400">
+              Đang tải danh sách phòng trọ &amp; căn hộ...
+            </div>
+          ) : rooms.length > 0 ? (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {rooms.map(renderCard)}
             </div>
@@ -576,7 +665,11 @@ export default function Home() {
             </p>
           </div>
 
-          {stays.length > 0 ? (
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-400">
+              Đang tải danh sách khách sạn &amp; resort...
+            </div>
+          ) : stays.length > 0 ? (
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
               {stays.map(renderCard)}
             </div>
@@ -712,139 +805,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {/* 6. MODAL CHI TIẾT */}
-      {selectedListing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/75 p-3 backdrop-blur-xs sm:p-5"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="my-auto w-full max-w-4xl overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-              <div>
-                <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-bold text-teal-700">
-                    {selectedListing.category}
-                  </span>
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                    ✓ Xác thực chính chủ
-                  </span>
-                </div>
-                <h3 className="text-lg font-extrabold text-slate-900 sm:text-xl">
-                  {selectedListing.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedListing(null)}
-                aria-label="Đóng chi tiết"
-                className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800"
-              >
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="max-h-[80vh] space-y-5 overflow-y-auto p-5 sm:p-6">
-              <div className="space-y-3">
-                <div className="relative aspect-[16/9] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:aspect-[16/8]">
-                  <img
-                    src={currentPhoto?.url}
-                    alt={currentPhoto?.caption || selectedListing.title}
-                    className="h-full w-full object-cover"
-                  />
-                  {activePhotos.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPhotoIndex((i) => (i - 1 + activePhotos.length) % activePhotos.length)
-                        }
-                        aria-label="Ảnh trước"
-                        className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
-                      >
-                        <svg
-                          className="h-5 w-5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPhotoIndex((i) => (i + 1) % activePhotos.length)}
-                        aria-label="Ảnh tiếp theo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2.5 text-slate-800 shadow-md transition hover:bg-white"
-                      >
-                        <svg
-                          className="h-5 w-5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                        </svg>
-                      </button>
-                    </>
-                  )}
-                  <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-slate-900/75 px-3 py-1 text-xs font-semibold text-white">
-                      {currentPhoto?.caption || selectedListing.title}
-                    </span>
-                    <span className="rounded-full bg-slate-900/75 px-3 py-1 text-xs font-bold text-white">
-                      {photoIndex + 1} / {activePhotos.length}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2.5">
-                  {activePhotos.map((img, idx) => (
-                    <button
-                      key={img.url + idx}
-                      type="button"
-                      onClick={() => setPhotoIndex(idx)}
-                      className={`h-16 overflow-hidden rounded-xl border-2 transition ${
-                        idx === photoIndex
-                          ? 'border-teal-600'
-                          : 'border-transparent opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img src={img.url} alt={img.caption} className="h-full w-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="text-2xl font-extrabold text-teal-700">
-                    {selectedListing.priceLabel}
-                  </div>
-                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                    Không thu cọc trước
-                  </span>
-                </div>
-                <p className="text-sm font-medium text-slate-600">{selectedListing.address}</p>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  {selectedListing.description}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

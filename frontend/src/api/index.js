@@ -9,6 +9,7 @@ export { ratingApi } from './ratingApi';
 export { mapApi } from './mapApi';
 export { uploadApi } from './uploadApi';
 export { settingApi } from './settingApi';
+export { userApi } from './userApi';
 
 import { authApi } from './authApi';
 import { amenityApi } from './amenityApi';
@@ -20,6 +21,7 @@ import { ratingApi } from './ratingApi';
 import { mapApi } from './mapApi';
 import { uploadApi } from './uploadApi';
 import { settingApi } from './settingApi';
+import { userApi } from './userApi';
 
 export const api = {
   auth: authApi,
@@ -32,6 +34,7 @@ export const api = {
   map: mapApi,
   upload: uploadApi,
   settings: settingApi,
+  users: userApi,
 };
 
 export default api;

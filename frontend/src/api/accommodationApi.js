@@ -5,8 +5,11 @@ export const accommodationApi = {
     return request('/accommodations', { params });
   },
   getMine() {
-  return request('/accommodations/mine');
-},
+    return request('/accommodations/mine');
+  },
+  getById(idOrSlug, params = {}) {
+    return request(`/accommodations/${idOrSlug}`, { params });
+  },
   getDetail(idOrSlug, params = {}) {
     return request(`/accommodations/${idOrSlug}`, { params });
   },
