@@ -616,9 +616,6 @@ export default function Home() {
                 Thành phố nổi bật
               </h2>
             </div>
-            <p className="text-sm text-slate-500">
-              Ưu tiên Hà Nội, TP. Hồ Chí Minh, Huế, Đà Nẵng • Bấm để lọc nhanh chỗ ở
-            </p>
           </div>
 
           <div
@@ -639,7 +636,7 @@ export default function Home() {
                   className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
                 >
                   <div>
-                    <div className="relative mb-3.5 h-32 overflow-hidden rounded-xl bg-slate-200">
+                    <div className="relative h-42 overflow-hidden rounded-xl bg-slate-200">
                       <img
                         src={cityItem.image}
                         alt={cityItem.name}
@@ -663,10 +660,6 @@ export default function Home() {
                         </span>
                       </div>
                     </div>
-
-                    <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
-                      <strong className="text-slate-800">Khu vực:</strong> {cityItem.districts}
-                    </p>
                   </div>
 
                   <div className="mt-3 flex items-center justify-between border-t border-slate-200/80 pt-2.5 text-xs">
