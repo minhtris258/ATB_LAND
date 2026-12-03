@@ -172,6 +172,12 @@ export default function Home() {
   const [onlySaved, setOnlySaved] = useState(false);
   const [toasts, setToasts] = useState([]);
 
+  // Giới hạn hiển thị Khách sạn & Resort: 16 ô (4 hàng) trên desktop, 8 ô (2 hàng) trên mobile
+  const [showAllStays, setShowAllStays] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
   const showToast = (message) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message }]);
@@ -179,6 +185,15 @@ export default function Home() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2800);
   };
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsDesktop(window.innerWidth >= 1024);
+    };
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -364,6 +379,15 @@ export default function Home() {
       item.category === 'HOMESTAY'
   );
 
+  // Reset trạng thái xem thêm khi bộ lọc/sắp xếp làm thay đổi danh sách stays
+  useEffect(() => {
+    setShowAllStays(false);
+  }, [stays.length, category, city, district, priceRange, selectedAmenities, onlySaved, sortBy]);
+
+  const staysLimit = isDesktop ? 16 : 8;
+  const visibleStays = showAllStays ? stays : stays.slice(0, staysLimit);
+  const hasMoreStays = stays.length > staysLimit;
+
   const handleGoToDetail = (item) => {
     navigate(getDetailRoute(item));
   };
@@ -417,7 +441,7 @@ export default function Home() {
             <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition group-hover:text-teal-700">
               {item.title}
             </h3>
-            
+
             <div className="mt-3 flex flex-wrap gap-1.5">
               {(item.amenities || []).slice(0, 3).map((am) => (
                 <span
@@ -433,9 +457,9 @@ export default function Home() {
 
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
           <span className="text-sm font-extrabold text-teal-700">{item.priceLabel}</span>
-          <button 
+          <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-teal-600 rounded-lg shadow-sm hover:bg-teal-700 active:scale-95 transition-all duration-200 cursor-pointer"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
           >
             Xem chi tiết <span>→</span>
           </button>
@@ -672,9 +696,25 @@ export default function Home() {
               Đang tải danh sách khách sạn &amp; resort...
             </div>
           ) : stays.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {stays.map(renderCard)}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+                {visibleStays.map(renderCard)}
+              </div>
+
+              {hasMoreStays && (
+                <div className="mt-8 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStays((prev) => !prev)}
+                    className="cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:text-sm"
+                  >
+                    {showAllStays
+                      ? 'Thu gọn danh sách'
+                      : `Xem thêm (${stays.length - staysLimit} khách sạn & resort khác)`}
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center">
               <h3 className="text-base font-bold text-slate-900">
@@ -786,10 +826,10 @@ export default function Home() {
                 02
               </div>
               <h3 className="text-base font-bold text-slate-900">
-                Minh bạch chi phí &amp; Quy chế hoạt động
+                Bảo vệ dữ liệu &amp; Quyền riêng tư
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Công khai giá thuê, giá điện/nước và tiện ích ngay trên tin đăng; quy định rõ quy trình hẹn xem phòng trực tiếp, trao đổi trực tiếp với chủ trọ và cơ chế hỗ trợ giải quyết khiếu nại.
+                Thông tin liên hệ, lịch hẹn xem phòng và yêu cầu giữ chỗ được xử lý minh bạch, phục vụ đúng mục đích kết nối chỗ ở và bảo mật theo quy định hiện hành.
               </p>
             </div>
 
@@ -798,10 +838,10 @@ export default function Home() {
                 03
               </div>
               <h3 className="text-base font-bold text-slate-900">
-                Tuân thủ TMĐT &amp; Bảo vệ dữ liệu cá nhân
+                Tuân thủ lưu trú &amp; Giao dịch minh bạch
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                Hướng tới đăng ký sàn/website thương mại điện tử theo quy định hiện hành và áp dụng chính sách bảo vệ dữ liệu cá nhân (như họ tên, số điện thoại, lịch hẹn) an toàn, đúng mục đích.
+                Khuyến khích xem phòng thực tế hoặc kiểm tra thông tin lưu trú rõ ràng trước khi ký hợp đồng hay thanh toán trực tiếp, không thu cọc giữ chỗ qua nền tảng.
               </p>
             </div>
           </div>

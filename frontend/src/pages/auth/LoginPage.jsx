@@ -122,7 +122,7 @@ export default function LoginPage() {
       </div>
 
       {/* Nội dung chính Split-Layout */}
-      <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <main className="flex flex-1 items-center justify-center px-4 py-6 sm:px-6 sm:py-12 lg:px-8">
         <div className="grid w-full max-w-5xl grid-cols-1 overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl lg:grid-cols-12">
           {/* Cột trái: Branding & Giá trị cốt lõi ATB LAND */}
           <div className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-900 via-teal-700 to-teal-600 p-7 text-white sm:p-9 lg:col-span-5">
@@ -135,8 +135,8 @@ export default function LoginPage() {
                 Hệ sinh thái lưu trú minh bạch
               </span>
 
-              <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">
-                Kết nối không gian lưu trú chính chủ tại Việt Nam
+              <h1 className="text-xl font-extrabold leading-tight sm:text-2xl">
+                TẬN HƯỞNG KHÔNG GIAN TUYỆT VỜI
               </h1>
 
               <p className="text-xs leading-relaxed text-teal-50/90 sm:text-sm">
@@ -180,14 +180,6 @@ export default function LoginPage() {
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div className="relative mt-6 flex items-center justify-between border-t border-white/15 pt-6 text-xs text-teal-100/80">
-              <span>Hà Nội • TP. HCM • Huế</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-white">
-                <PhoneCall size={13} />
-                Hotline: 1900 6868
-              </span>
             </div>
           </div>
 
