@@ -24,6 +24,30 @@ export const userApi = {
   verifyHost(id, isVerified) {
     return request(`/users/${id}/verify-host`, { method: 'PATCH', body: { isVerified } });
   },
+  updatePassword(id, newPassword) {
+    return request(`/users/${id}/password`, {
+      method: 'PATCH',
+      body: { newPassword, password: newPassword },
+    });
+  },
+  changeMyPassword(payload) {
+    return request('/users/me/change-password', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  forgotPassword(payload) {
+    return request('/users/forgot-password', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+  resetPassword(payload) {
+    return request('/users/reset-password', {
+      method: 'POST',
+      body: payload,
+    });
+  },
   remove(id) {
     return request(`/users/${id}`, { method: 'DELETE' });
   },

@@ -14,6 +14,11 @@ const userSchema = new mongoose.Schema(
       enum: ['GUEST', 'HOST', 'ADMIN'],
       default: 'GUEST',
     },
+    status: {
+      type: String,
+      enum: ['ACTIVE', 'INACTIVE'],
+      default: 'ACTIVE',
+    },
     hostProfile: {
       isVerified: { type: Boolean, default: false },
       businessType: { type: String, enum: ['INDIVIDUAL', 'ENTERPRISE'], default: 'INDIVIDUAL' },
@@ -22,6 +27,8 @@ const userSchema = new mongoose.Schema(
       defaultProfitPercent: { type: Number, default: 10, min: 0, max: 200 },
     },
     savedListings: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Accommodation' }],
+    resetPasswordTokenHash: { type: String, default: null },
+    resetPasswordExpiresAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

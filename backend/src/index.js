@@ -50,7 +50,7 @@ app.use('/api', RoomTypeRoutes);
 app.use('/api', RatingRoutes);
 app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
-app.use('/api/users', userRoutes);
+app.use('/api', userRoutes);
 
 // Khởi chạy kết nối MongoDB & Server
 connectDatabase(MONGO_URI)
