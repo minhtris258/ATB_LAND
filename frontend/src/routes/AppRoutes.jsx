@@ -36,6 +36,7 @@ import LegalPage from '../pages/LegalPage';
 import ProfilePage from '../pages/ProfilePage';
 
 
+
 export default function AppRoutes() {
   return (
     <Routes>
