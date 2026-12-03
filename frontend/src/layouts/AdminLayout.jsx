@@ -21,10 +21,10 @@ export default function AdminLayout() {
         onToggleCollapse={toggleCollapse}
       />
 
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Header onMobileMenuClick={toggleMobile} />
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-8">
+        <main className="flex-1 p-4 lg:p-8">
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

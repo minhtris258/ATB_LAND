@@ -2,7 +2,6 @@ import { Routes, Route } from 'react-router-dom';
 import AdminRoute from '../components/auth/AdminRoute';
 import AdminLayout from '../layouts/AdminLayout';
 
-
 import DashboardPage from '../pages/admin/DashboardPage';
 import AccommodationsPage from '../pages/admin/AccommodationsPage';
 import RentalRoomsPage from '../pages/admin/RentalRoomsPage';
@@ -20,41 +19,42 @@ import HostBookingsPage from '../pages/host/HostBookingsPage';
 import HostRatingsPage from '../pages/host/HostRatingsPage';
 import HostProfitSummaryPage from '../pages/host/HostProfitSummaryPage';
 
-//auth
+// auth
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
 import RegisterEnterprisePage from '../pages/auth/RegisterEnterprisePage';
-// import ui
+import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
+
+// ui
 import UserLayout from '../layouts/UserLayout';
 import Home from '../pages/Home';
 import RoomsPage from '../pages/RoomsPage';
 import GuesthousesPage from '../pages/GuesthousesPage';
-import ListingDetailPage from '../pages/ListingDetailPage';
 import RentalRoomDetailPage from '../pages/RentalRoomDetailPage';
 import AccommodationDetailPage from '../pages/AccommodationDetailPage';
 import LegalPage from '../pages/LegalPage';
 import ProfilePage from '../pages/ProfilePage';
-
+import NotFound from '../pages/404';
 
 
 export default function AppRoutes() {
   return (
     <Routes>
-      {/* Lồng các route con vào bên trong UserLayout */}
+      {/* Lồng các route con (bao gồm cả 404) vào bên trong UserLayout */}
       <Route path="/" element={<UserLayout />}>
         <Route index element={<Home />} />
-        <Route path="nha-nghi" element={<GuesthousesPage />} />
-        <Route path="phong-tro" element={<RoomsPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/register-enterprise" element={<RegisterEnterprisePage />} />
-        <Route path="/phong-tro/:slug" element={<RentalRoomDetailPage />} />
-        <Route path="/nha-nghi/:slug" element={<AccommodationDetailPage />} />
-        <Route path="/quy-che-phap-ly" element={<LegalPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="accommodation" element={<GuesthousesPage />} />
+        <Route path="rental-rooms" element={<RoomsPage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="register-enterprise" element={<RegisterEnterprisePage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="rental-rooms/:slug" element={<RentalRoomDetailPage />} />
+        <Route path="accommodation/:slug" element={<AccommodationDetailPage />} />
+        <Route path="quy-che-phap-ly" element={<LegalPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
-
-
 
       <Route element={<AdminRoute />}>
         <Route path="/admin" element={<AdminLayout />}>
@@ -68,6 +68,7 @@ export default function AppRoutes() {
           <Route path="profit" element={<ProfitManagementPage />} />
         </Route>
       </Route>
+
       <Route path="/host" element={<HostLayout />}>
         <Route index element={<HostOverviewPage />} />
         <Route path="accommodations" element={<HostAccommodationsPage />} />
@@ -76,14 +77,6 @@ export default function AppRoutes() {
         <Route path="ratings" element={<HostRatingsPage />} />
         <Route path="profit" element={<HostProfitSummaryPage />} />
       </Route>
-      <Route
-        path="*"
-        element={
-          <UserLayout>
-            <div className="p-8 text-center">404 - Không tìm thấy trang</div>
-          </UserLayout>
-        }
-      />
     </Routes>
   );
 }

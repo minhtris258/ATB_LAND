@@ -112,9 +112,8 @@ export default function LoginPage() {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${
-              toast.type === 'error' ? 'border-rose-500' : 'border-emerald-500'
-            }`}
+            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${toast.type === 'error' ? 'border-rose-500' : 'border-emerald-500'
+              }`}
           >
             {toast.message}
           </div>
@@ -284,7 +283,11 @@ export default function LoginPage() {
                 {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào hệ thống'}
               </button>
             </form>
-
+            <span className='text-center '>
+              <Link to="/forgot-password" className="text-xs font-semibold text-teal-700 hover:underline">
+                Quên mật khẩu?
+              </Link>
+            </span>
             {/* Đăng nhập nhanh */}
             <div className="relative my-3">
               <div className="absolute inset-0 flex items-center">
@@ -338,6 +341,7 @@ export default function LoginPage() {
                 </Link>
               </span>
             </div>
+
           </div>
         </div>
       </main>

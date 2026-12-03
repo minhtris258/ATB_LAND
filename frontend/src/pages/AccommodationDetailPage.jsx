@@ -1208,7 +1208,7 @@ export default function AccommodationDetailPage() {
             {visibleOtherStays.map((stay) => (
               <article
                 key={stay.id}
-                onClick={() => navigate(`/nha-nghi/${stay.slug || stay.id}`)}
+                onClick={() => navigate(`/accommodation/${stay.slug || stay.id}`)}
                 className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
               >
                 <img

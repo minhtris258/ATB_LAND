@@ -109,11 +109,9 @@ function matchPriceRange(price, range) {
 
 export default function GuesthousesPage() {
   const navigate = useNavigate();
-
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
-
   const [stayType, setStayType] = useState('ALL');
   const [city, setCity] = useState('ALL');
   const [district, setDistrict] = useState('ALL');
@@ -192,6 +190,55 @@ export default function GuesthousesPage() {
     };
   }, [loadAccommodations]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAccommodations() {
+      setLoading(true);
+      setErrorMsg('');
+      try {
+        const token = getAuthToken();
+        const [accRes, meRes] = await Promise.all([
+          api.accommodations.getAll(),
+          token && api.auth?.me ? api.auth.me().catch(() => null) : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const rawItems = Array.isArray(accRes?.data)
+          ? accRes.data
+          : Array.isArray(accRes)
+            ? accRes
+            : [];
+        setListings(rawItems.map(normalizeAccommodation));
+
+        const serverSaved =
+          meRes?.data?.savedListings || meRes?.user?.savedListings || meRes?.savedListings || [];
+        if (Array.isArray(serverSaved)) {
+          setSavedIds(
+            serverSaved.map((entry) =>
+              String(typeof entry === 'object' ? entry._id || entry.listingId : entry)
+            )
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err?.message || 'Không thể tải danh sách lưu trú từ máy chủ.');
+          setListings([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadAccommodations();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const toggleAmenity = (am) => {
     setSelectedAmenities((prev) =>
       prev.includes(am) ? prev.filter((item) => item !== am) : [...prev, am]
@@ -208,7 +255,6 @@ export default function GuesthousesPage() {
       navigate('/login');
       return;
     }
-
     if (savingId === id) return;
     const existed = savedIds.includes(id);
 
@@ -246,6 +292,7 @@ export default function GuesthousesPage() {
     setSelectedAmenities([]);
     setOnlySaved(false);
     setSortBy('featured');
+    setCurrentPage(1);
   };
 
   const filteredList = useMemo(() => {
@@ -327,22 +374,24 @@ export default function GuesthousesPage() {
     }
   };
 
-  const activePhotos = selectedItem?.images || [];
-  const currentPhoto = activePhotos[photoIndex] || activePhotos[0];
+  const goToDetailPage = (item) => {
+    navigate(`/accommodation/${item.slug || item.id}`);
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
       {/* Toast thông báo */}
-      <div className="fixed top-5 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+      <div className="pointer-events-none fixed right-4 top-5 z-50 flex w-full max-w-sm flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="px-4 py-3 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-lg"
+            className="rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg sm:text-sm"
           >
             {t.message}
           </div>
         ))}
       </div>
+
 
       {/* Banner đầu trang Nhà nghỉ */}
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pt-10 pb-14 text-white">
@@ -351,17 +400,17 @@ export default function GuesthousesPage() {
             <div className="flex flex-wrap items-center gap-2 pb-4 mb-4 border-b border-slate-100">
               {[
                 { key: 'ALL', label: `Tất cả (${listings.length})` },
-                { key: 'GUESTHOUSE', label: 'Nhà nghỉ' },
                 { key: 'HOTEL', label: 'Khách sạn' },
+                { key: 'HOMESTAY', label: 'Homestay' },
                 { key: 'RESORT', label: 'Resort' },
               ].map((tab) => (
                 <button
                   key={tab.key}
                   type="button"
                   onClick={() => setStayType(tab.key)}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+                  className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
                     stayType === tab.key
-                      ? 'bg-teal-700 text-white shadow-xs'
+                      ? 'bg-teal-700 text-white shadow-2xs'
                       : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700'
                   }`}
                 >
@@ -383,7 +432,7 @@ export default function GuesthousesPage() {
               selectedAmenities={selectedAmenities}
               onToggleAmenity={toggleAmenity}
               onResetFilters={resetAllFilters}
-              submitLabel="Tìm nhà nghỉ phù hợp"
+              submitLabel="Tìm chỗ ở phù hợp"
             />
           </div>
         </div>
@@ -407,8 +456,9 @@ export default function GuesthousesPage() {
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
-              Quỹ phòng lưu trú ngắn ngày
+              Khách sạn • Homestay • Resort 
             </span>
+
             <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
               {loading
                 ? 'Đang tải dữ liệu từ hệ thống...'
@@ -416,14 +466,31 @@ export default function GuesthousesPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
+              {[20, 40].map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => setPageSize(size)}
+                  className={`rounded-lg px-2.5 py-1.5 transition ${
+                    pageSize === size
+                      ? 'bg-teal-700 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {size} chỗ/trang
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition flex items-center gap-2 ${
+              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
                 onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
-                  : 'border-slate-200 bg-slate-50 hover:bg-rose-50 text-slate-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
               }`}
             >
               <span>Đã lưu ({savedIds.length})</span>
@@ -433,7 +500,7 @@ export default function GuesthousesPage() {
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               aria-label="Sắp xếp"
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 outline-none focus:border-teal-600"
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-teal-600 sm:text-sm"
             >
               <option value="featured">Đề xuất nổi bật</option>
               <option value="price-asc">Giá: Thấp đến cao</option>
@@ -490,17 +557,13 @@ export default function GuesthousesPage() {
                         aria-label="Lưu yêu thích"
                         className="absolute top-3 right-3 p-2 rounded-full bg-white/90 hover:bg-white shadow-sm transition disabled:opacity-60"
                       >
-                        <svg
-                          className={`w-4 h-4 ${isSaved ? 'text-rose-500 fill-current' : 'text-slate-400'}`}
-                          viewBox="0 0 24 24"
-                          fill={isSaved ? 'currentColor' : 'none'}
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                        </svg>
+                        Xem chi tiết →
                       </button>
                     </div>
+                  </article>
+                );
+              })}
+            </div>
 
                     <div className="p-4">
                       <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1.5">
@@ -552,17 +615,17 @@ export default function GuesthousesPage() {
             })}
           </div>
         ) : (
-          <div className="text-center py-14 px-4 bg-white rounded-2xl border border-dashed border-slate-300">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-14 text-center">
             <h3 className="text-base font-bold text-slate-900">
-              Không tìm thấy nhà nghỉ phù hợp với bộ lọc
+              Không tìm thấy cơ sở lưu trú phù hợp với bộ lọc
             </h3>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
               Bạn hãy thử bỏ bớt tiện ích hoặc chọn khu vực khác.
             </p>
             <button
               type="button"
               onClick={resetAllFilters}
-              className="mt-4 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold transition"
+              className="mt-4 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-800 sm:text-sm"
             >
               Đặt lại bộ lọc
             </button>

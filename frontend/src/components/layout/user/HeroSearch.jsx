@@ -22,6 +22,7 @@ export default function HeroSearch({
   const categoryTabs = [
     { key: 'ALL', label: `Tất cả (${totalListings})` },
     { key: 'ROOM', label: 'Phòng trọ & Căn hộ' },
+    { key: 'HOMESTAY', label: 'Homestay' },
     { key: 'HOTEL', label: 'Khách sạn' },
     { key: 'RESORT', label: 'Resort' },
   ];
