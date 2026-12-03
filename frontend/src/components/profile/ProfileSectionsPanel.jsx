@@ -117,7 +117,7 @@ export default function ProfileSectionsPanel({
             <button
               type="button"
               onClick={() => navigate('/host/accommodations')}
-              className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+              className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 text-xs font-bold bg-teal-700 hover:bg-blue-100"
             >
               + Đăng cơ sở mới
             </button>
@@ -145,7 +145,7 @@ export default function ProfileSectionsPanel({
                 <span>1. Tài khoản Đặt phòng &amp; Hẹn xem trọ</span>
               </div>
               {selectedCard === 'PERSONAL_MODE' && (
-                <span className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                <span className="rounded-md bg-teal-700 px-2 py-0.5 text-[11px] font-bold text-white">
                   Đang chọn
                 </span>
               )}
@@ -161,7 +161,7 @@ export default function ProfileSectionsPanel({
                   e.stopPropagation();
                   navigate('/');
                 }}
-                className="mt-2.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                className="mt-2.5 rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
               >
                 Khám phá chỗ ở ngay
               </button>

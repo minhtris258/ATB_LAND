@@ -47,7 +47,7 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
         <button
           type="button"
           onClick={() => navigate(primaryAction.path)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-blue-800"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-800"
         >
           <PrimaryIcon size={16} />
           <span>{primaryAction.label}</span>
@@ -56,7 +56,7 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
         <button
           type="button"
           onClick={() => navigate(secondaryAction.path)}
-          className="flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-blue-700"
+          className="flex w-full items-center justify-center rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-teal-700"
         >
           {secondaryAction.label}
         </button>
@@ -75,11 +75,11 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
                 onClick={() => onSelectSection(item.id)}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                   active
-                    ? 'bg-blue-50 font-bold text-blue-700'
+                    ? 'bg-blue-50 font-bold bg-teal-700 text-white'
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
-                <Icon size={17} className={active ? 'text-blue-700' : 'text-slate-400'} />
+                <Icon size={17} className={active ? 'bg-teal-700' : 'text-slate-400'} />
                 <span>{item.label}</span>
               </button>
             );

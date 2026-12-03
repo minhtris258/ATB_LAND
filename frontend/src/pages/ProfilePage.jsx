@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ShieldCheck, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import ProfileSidebar from '../components/profile/ProfileSidebar';
 import ProfileIdentityCard from '../components/profile/ProfileIdentityCard';
@@ -15,11 +16,21 @@ export default function ProfilePage() {
 
   const [activeSection, setActiveSection] = useState('overview');
   const [toast, setToast] = useState(null);
+  const timerRef = useRef(null);
 
   function notify(message, isError = false) {
+    if (timerRef.current) clearTimeout(timerRef.current);
     setToast({ message, isError });
-    setTimeout(() => setToast(null), 3500);
+    timerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
   }
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   function handleLogout() {
     if (typeof logout === 'function') logout();
@@ -27,52 +38,86 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/70 py-6">
+    <div className="min-h-screen bg-[#f4f6f8] pb-12">
+      {/* Toast thông báo */}
       {toast && (
         <div
-          className={`fixed right-4 top-20 z-50 rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl ${
-            toast.isError ? 'border-rose-500' : 'border-emerald-500'
+          role="status"
+          aria-live="polite"
+          className={`fixed right-5 top-20 z-50 flex max-w-sm items-center gap-3 rounded-2xl border bg-teal-800 px-4 py-3 text-sm font-medium text-white shadow-2xl ${
+            toast.isError ? 'border-rose-400/60' : 'border-teal-300/40'
           }`}
         >
-          {toast.message}
+          {toast.isError ? (
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-300" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-200" />
+          )}
+          <span className="flex-1 leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Đóng thông báo"
+            className="rounded-lg bg-teal-700 p-1 text-white transition hover:bg-teal-800"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 sm:px-6 lg:flex-row lg:items-start">
-        {/* Cột 1: Sidebar điều hướng bên trái */}
-        <ProfileSidebar
-          role={role}
-          activeSection={activeSection}
-          onSelectSection={setActiveSection}
-          onLogout={handleLogout}
-        />
+      {/* Banner top màu chủ đạo bg-teal-800 */}
+      <div className="h-40 w-full bg-teal-800">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 pt-5 sm:px-6 lg:px-8">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-teal-700 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-teal-800"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Về trang chủ ATB LAND
+          </Link>
 
-        {/* Khu vực nội dung chính bên phải (chia 2 cột: Thẻ Avatar + Các khối thông tin) */}
-        <div className="grid min-w-0 flex-1 grid-cols-1 gap-5 xl:grid-cols-12">
-          {/* Cột 2: Thẻ Avatar tối màu & Thông tin cơ bản */}
-          <div className="xl:col-span-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/35 bg-teal-700 px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-white">
+            <ShieldCheck className="h-3.5 w-3.5 text-teal-200" />
+            ATB LAND MEMBER • XÁC THỰC CHÍNH CHỦ
+          </span>
+        </div>
+      </div>
+
+      {/* Khung nội dung chính */}
+      <div className="mx-auto -mt-16 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          {/* Cột trái */}
+          <aside className="w-full shrink-0 space-y-4 lg:w-80">
             <ProfileIdentityCard
               user={user}
               role={role}
               refreshUser={refreshUser}
               notify={notify}
             />
-          </div>
 
-          {/* Cột 3: Các khối chức năng chi tiết */}
-          <div className="space-y-5 xl:col-span-8">
-            {(activeSection === 'overview' || activeSection === 'security') && (
-              <ProfileSecurityCard user={user} notify={notify} />
-            )}
+            <ProfileSidebar
+              role={role}
+              activeSection={activeSection}
+              onSelectSection={setActiveSection}
+              onLogout={handleLogout}
+            />
+          </aside>
 
+          {/* Cột phải */}
+          <main className="min-w-0 flex-1 space-y-6">
             <ProfileSectionsPanel
               user={user}
               role={role}
               activeSection={activeSection}
+              onSelectSection={setActiveSection}
               refreshUser={refreshUser}
               notify={notify}
             />
-          </div>
+
+            {(activeSection === 'overview' || activeSection === 'security') && (
+              <ProfileSecurityCard user={user} notify={notify} />
+            )}
+          </main>
         </div>
       </div>
     </div>
