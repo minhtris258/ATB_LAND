@@ -6,6 +6,7 @@
   "FullName": "Thành phố Hà Nội",
   "FullNameEn": "Ha Noi City",
   "CodeName": "ha_noi",
+  "image": "https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=800&q=80",
   "Wards": [
    {
     "Code": "00004",
@@ -1404,6 +1405,7 @@
   "FullName": "Tỉnh Cao Bằng",
   "FullNameEn": "Cao Bang Province",
   "CodeName": "cao_bang",
+  "image": "https://images.unsplash.com/photo-1697015556424-756b0f152f0c?q=80&w=1631&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
   "Wards": [
    {
     "Code": "01273",
@@ -2032,6 +2034,7 @@
   "FullName": "Tỉnh Tuyên Quang",
   "FullNameEn": "Tuyen Quang Province",
   "CodeName": "tuyen_quang",
+  "image": "https://vcdn1-dulich.vnecdn.net/2023/12/21/Nahang4-4515-1703146294.jpg?w=0&h=0&q=100&dpr=2&fit=crop&s=n0WmMXjAt_UaQo8OwRYFWQ",
   "Wards": [
    {
     "Code": "00691",
@@ -3408,6 +3411,7 @@
   "FullName": "Tỉnh Điện Biên",
   "FullNameEn": "Dien Bien Province",
   "CodeName": "dien_bien",
+  "image": "https://vcdn1-dulich.vnecdn.net/2023/12/18/pha1-1765-1702890438.jpg?w=0&h=0&q=100&dpr=2&fit=crop&s=9XyuLkxTDOahuy-1TGOCrg",
   "Wards": [
    {
     "Code": "03127",
@@ -3915,6 +3919,7 @@
   "FullName": "Tỉnh Lai Châu",
   "FullNameEn": "Lai Chau Province",
   "CodeName": "lai_chau",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20lai%20ch%C3%A2u/anh-dep-lai-chau-thumbnail.jpg",
   "Wards": [
    {
     "Code": "03388",
@@ -4345,6 +4350,7 @@
   "FullName": "Tỉnh Sơn La",
   "FullNameEn": "Son La Province",
   "CodeName": "son_la",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20S%C6%A1n%20La/anh-dep-son-la-1.jpg",
   "Wards": [
    {
     "Code": "03646",
@@ -5182,6 +5188,7 @@
   "FullName": "Tỉnh Lào Cai",
   "FullNameEn": "Lao Cai Province",
   "CodeName": "lao_cai",
+  "image": "https://images.unsplash.com/photo-1697142431837-22ca3108768d?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
   "Wards": [
    {
     "Code": "02647",
@@ -6283,6 +6290,7 @@
   "FullName": "Tỉnh Thái Nguyên",
   "FullNameEn": "Thai Nguyen Province",
   "CodeName": "thai_nguyen",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20Th%C3%A1i%20Nguy%C3%AAn/anh-dep-thai-nguyen-5.jpg",
   "Wards": [
    {
     "Code": "01840",
@@ -7307,6 +7315,7 @@
   "FullName": "Tỉnh Lạng Sơn",
   "FullNameEn": "Lang Son Province",
   "CodeName": "lang_son",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_16/danh%20lam%20th%E1%BA%AFng%20c%E1%BA%A3nh%20L%E1%BA%A1ng%20S%C6%A1n/danh-lam-thang-canh-lang-son-thumbnail.jpg",
   "Wards": [
    {
     "Code": "05977",
@@ -8034,6 +8043,7 @@
   "FullName": "Tỉnh Quảng Ninh",
   "FullNameEn": "Quang Ninh Province",
   "CodeName": "quang_ninh",
+  "image": "https://vnp.1cdn.vn/2023/10/26/ttxvn-trong-mai.jpg",
   "Wards": [
    {
     "Code": "06652",
@@ -8640,6 +8650,7 @@
   "FullName": "Tỉnh Bắc Ninh",
   "FullNameEn": "Bac Ninh Province",
   "CodeName": "bac_ninh",
+  "image": "https://bcp.cdnchinhphu.vn/334894974524682240/2026/7/24/bcninh-1784887286397984928251.jpg",
   "Wards": [
    {
     "Code": "07420",
@@ -9741,6 +9752,7 @@
   "FullName": "Tỉnh Phú Thọ",
   "FullNameEn": "Phu Tho Province",
   "CodeName": "phu_tho",
+  "image": "https://vcdn1-dulich.vnecdn.net/2022/05/11/PhuTho-1652263732-4577-1652263744.jpg?w=0&h=0&q=100&dpr=2&fit=crop&s=3_EdtF-T0YPU_0c5lxRjQA",
   "Wards": [
    {
     "Code": "04978",
@@ -11381,6 +11393,7 @@
   "FullName": "Thành phố Hải Phòng",
   "FullNameEn": "Hai Phong City",
   "CodeName": "hai_phong",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/thanhhuyen/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20h%E1%BA%A3i%20ph%C3%B2ng/anh-dep-hai-phong-56.jpg",
   "Wards": [
    {
     "Code": "10507",
@@ -12647,6 +12660,7 @@
   "FullName": "Tỉnh Hưng Yên",
   "FullNameEn": "Hung Yen Province",
   "CodeName": "hung_yen",
+  "image": "https://static.vinwonders.com/production/du-lich-hung-yen-1-ngay-1.jpg",
   "Wards": [
    {
     "Code": "11953",
@@ -13803,6 +13817,7 @@
   "FullName": "Tỉnh Ninh Bình",
   "FullNameEn": "Ninh Binh Province",
   "CodeName": "ninh_binh",
+  "image": "https://images.unsplash.com/photo-1557750255-c76072a7aad1?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
   "Wards": [
    {
     "Code": "13285",
@@ -15234,6 +15249,7 @@
   "FullName": "Tỉnh Thanh Hóa",
   "FullNameEn": "Thanh Hoa Province",
   "CodeName": "thanh_hoa",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20Thanh%20H%C3%B3a/anh-dep-thanh-hoa-1.jpg",
   "Wards": [
    {
     "Code": "14758",
@@ -17072,6 +17088,7 @@
   "FullName": "Tỉnh Nghệ An",
   "FullNameEn": "Nghe An Province",
   "CodeName": "nghe_an",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20ngh%E1%BB%87%20an/anh-dep-nghe-an-38.jpg",
   "Wards": [
    {
     "Code": "16681",
@@ -18514,6 +18531,7 @@
   "FullName": "Tỉnh Hà Tĩnh",
   "FullNameEn": "Ha Tinh Province",
   "CodeName": "ha_tinh",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/thanhhuyen/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20h%C3%A0%20t%C4%A9nh/anh-dep-ha-tinh-1.jpg",
   "Wards": [
    {
     "Code": "18073",
@@ -19285,6 +19303,7 @@
   "FullName": "Tỉnh Quảng Trị",
   "FullNameEn": "Quang Tri Province",
   "CodeName": "quang_tri",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20Qu%E1%BA%A3ng%20Tr%E1%BB%8B/anh-dep-quang-tri-thumb.jpg",
   "Wards": [
    {
     "Code": "18859",
@@ -20155,6 +20174,7 @@
   "FullName": "Thành phố Huế",
   "FullNameEn": "Hue City",
   "CodeName": "hue",
+  "image": "https://focusasiatravel.vn/wp-content/uploads/2018/09/Kinh-th%C3%A0nh-Hu%E1%BA%BF1.jpg",
   "Wards": [
    {
     "Code": "19753",
@@ -20607,6 +20627,7 @@
   "FullName": "Thành phố Đà Nẵng",
   "FullNameEn": "Da Nang City",
   "CodeName": "da_nang",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20%C4%91%C3%A0%20n%E1%BA%B5ng/anh-dep-da-nang-thumb.jpg",
   "Wards": [
    {
     "Code": "20194",
@@ -21653,6 +21674,7 @@
   "FullName": "Tỉnh Quảng Ngãi",
   "FullNameEn": "Quang Ngai Province",
   "CodeName": "quang_ngai",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A2nh%20%C4%91%E1%BA%B9p%20Qu%E1%BA%A3ng%20Ng%C3%A3i/anh-dep-quang-ngai-36.jpg",
   "Wards": [
    {
     "Code": "21025",
@@ -22721,6 +22743,7 @@
   "FullName": "Tỉnh Gia Lai",
   "FullNameEn": "Gia Lai Province",
   "CodeName": "gia_lai",
+  "image": "https://gialai.info/wp-content/uploads/2023/01/bien-ho.jpg",
   "Wards": [
    {
     "Code": "21553",
@@ -24218,6 +24241,7 @@
   "FullName": "Tỉnh Khánh Hòa",
   "FullNameEn": "Khanh Hoa Province",
   "CodeName": "khanh_hoa",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20kh%C3%A1nh%20h%C3%B2a/anh-dep-khanh-hoa-11.jpg",
   "Wards": [
    {
     "Code": "22333",
@@ -24945,6 +24969,7 @@
   "FullName": "Tỉnh Đắk Lắk",
   "FullNameEn": "Dak Lak Province",
   "CodeName": "dak_lak",
+  "image": "https://nhaxebeha.com/wp-content/uploads/2024/10/du-lich-dak-lak-co-gi.webp",
   "Wards": [
    {
     "Code": "22015",
@@ -26079,6 +26104,7 @@
   "FullName": "Tỉnh Lâm Đồng",
   "FullNameEn": "Lam Dong Province",
   "CodeName": "lam_dong",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20l%C3%A2m%20%C4%91%E1%BB%93ng/anh-dep-lam-dong-17.jpg",
   "Wards": [
    {
     "Code": "22918",
@@ -27455,6 +27481,7 @@
   "FullName": "Tỉnh Đồng Nai",
   "FullNameEn": "Dong Nai Province",
   "CodeName": "dong_nai",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20%C4%91%E1%BB%93ng%20nai/anh-dep-dong-nai-thumbnail.jpg",
   "Wards": [
    {
     "Code": "25195",
@@ -28512,6 +28539,7 @@
   "FullName": "Thành phố Hồ Chí Minh",
   "FullNameEn": "Ho Chi Minh City",
   "CodeName": "ho_chi_minh",
+  "image": "https://static.vecteezy.com/system/resources/previews/037/152/453/large_2x/aerial-view-of-ho-chi-minh-city-skyline-and-skyscrapers-on-saigon-river-center-of-heart-business-at-downtown-cityscape-in-the-night-photo.JPG",
   "Wards": [
    {
     "Code": "25747",
@@ -30372,6 +30400,7 @@
   "FullName": "Tỉnh Tây Ninh",
   "FullNameEn": "Tay Ninh Province",
   "CodeName": "tay_ninh",
+  "image": "https://timtaxi.vn/wp-content/uploads/2023/10/Phuong-tien-di-chuyen-den-Tay-Ninh.jpeg",
   "Wards": [
    {
     "Code": "25459",
@@ -31440,6 +31469,7 @@
   "FullName": "Tỉnh Đồng Tháp",
   "FullNameEn": "Dong Thap Province",
   "CodeName": "dong_thap",
+  "image": "https://images2.thanhnien.vn/528068263637045248/2025/6/21/a1-1750486668570197012920.jpg",
   "Wards": [
    {
     "Code": "29944",
@@ -32574,6 +32604,7 @@
   "FullName": "Tỉnh Vĩnh Long",
   "FullNameEn": "Vinh Long Province",
   "CodeName": "vinh_long",
+  "image": "https://www.kkday.com/vi/blog/wp-content/uploads/vinh-long.jpg",
   "Wards": [
    {
     "Code": "28756",
@@ -33950,6 +33981,7 @@
   "FullName": "Tỉnh An Giang",
   "FullNameEn": "An Giang Province",
   "CodeName": "an_giang",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/thanhhuyen/%E1%BA%A3nh%20%C4%91%E1%BA%B9p%20an%20giang/1/anh-dep-an-giang-2.jpg",
   "Wards": [
    {
     "Code": "30292",
@@ -35084,6 +35116,7 @@
   "FullName": "Thành phố Cần Thơ",
   "FullNameEn": "Can Tho City",
   "CodeName": "can_tho",
+  "image": "https://media-cdn-v2.laodong.vn/Storage/NewsPortal/2022/12/2/1123288/Can-Tho-1.jpg",
   "Wards": [
    {
     "Code": "31120",
@@ -36229,6 +36262,7 @@
   "FullName": "Tỉnh Cà Mau",
   "FullNameEn": "Ca Mau Province",
   "CodeName": "ca_mau",
+  "image": "https://cdn-media.sforum.vn/storage/app/media/ctvseo_MH/c%C3%A0%20mau%20mi%E1%BB%81n%20n%C3%A0o/ca-mau-mien-nao-thumbnail.jpg",
   "Wards": [
    {
     "Code": "31825",

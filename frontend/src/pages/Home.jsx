@@ -4,6 +4,7 @@ import HeroSearch from '../components/layout/user/HeroSearch';
 import NearbyMapSection from '../components/map/NearbyMapSection';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
+import VIETNAM_LOCALES from '../data/vietnam-locales.json';
 
 const DISTRICTS_BY_CITY = {
   'Thành phố Huế': ['Quận Thuận Hóa', 'Quận Phú Xuân', 'Thị xã Hương Thủy', 'Huyện Phú Lộc'],
@@ -12,37 +13,87 @@ const DISTRICTS_BY_CITY = {
   'Hà Nội': ['Cầu Giấy', 'Đống Đa', 'Tây Hồ', 'Hoàn Kiếm', 'Ba Đình'],
   'Thành phố Hồ Chí Minh': ['Quận 1', 'Quận Bình Thạnh', 'Phú Nhuận'],
   'TP. Hồ Chí Minh': ['Bình Thạnh', 'Quận 1', 'TP. Thủ Đức', 'Quận 7', 'Phú Nhuận'],
+  'Đà Nẵng': ['Hải Châu', 'Sơn Trà', 'Ngũ Hành Sơn', 'Thanh Khê'],
 };
 
-const FEATURED_CITIES = [
-  {
-    name: 'Huế',
-    queryCity: 'Huế',
-    region: 'Miền Trung',
-    districts: 'Thuận Hóa, Phú Xuân, Vỹ Dạ, Lăng Cô, Thuận An',
-    priceRange: '0.9 – 4.5 triệu',
-    image:
-      'https://focusasiatravel.vn/wp-content/uploads/2018/09/Kinh-th%C3%A0nh-Hu%E1%BA%BF1.jpg',
-  },
-  {
-    name: 'Hà Nội',
-    queryCity: 'Hà Nội',
-    region: 'Miền Bắc',
-    districts: 'Cầu Giấy, Đống Đa, Tây Hồ, Hoàn Kiếm, Ba Đình',
-    priceRange: '1.1 – 5.2 triệu',
-    image:
-      'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    name: 'TP. Hồ Chí Minh',
-    queryCity: 'TP. Hồ Chí Minh',
-    region: 'Miền Nam',
-    districts: 'Bình Thạnh, Quận 1, TP. Thủ Đức, Quận 7, Phú Nhuận',
-    priceRange: '1.4 – 6.8 triệu',
-    image:
-      'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80',
-  },
+const PRIORITY_CITY_ORDER = [
+  'Hà Nội',
+  'TP. Hồ Chí Minh',
+  'Hồ Chí Minh',
+  'Huế',
+  'Thừa Thiên Huế',
+  'Đà Nẵng',
+  'Khánh Hòa',
+  'Lâm Đồng',
+  'Quảng Ninh',
+  'Bà Rịa - Vũng Tàu',
 ];
+
+const FALLBACK_CITY_IMAGE =
+  'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=800&q=80';
+
+function getCityPriorityRank(name = '') {
+  const clean = String(name)
+    .replace(/^(Thành phố|Tỉnh)\s+/i, '')
+    .trim()
+    .toLowerCase();
+  const idx = PRIORITY_CITY_ORDER.findIndex((p) => clean.includes(p.toLowerCase()));
+  return idx === -1 ? 999 : idx;
+}
+
+function resolveRegionLabel(cityName = '') {
+  const n = String(cityName).toLowerCase();
+  if (
+    n.includes('hà nội') ||
+    n.includes('hải phòng') ||
+    n.includes('quảng ninh') ||
+    n.includes('bắc ninh') ||
+    n.includes('hưng yên') ||
+    n.includes('hải dương') ||
+    n.includes('nam định') ||
+    n.includes('thái bình') ||
+    n.includes('ninh bình') ||
+    n.includes('vĩnh phúc') ||
+    n.includes('phú thọ') ||
+    n.includes('thái nguyên') ||
+    n.includes('lào cai') ||
+    n.includes('hà giang') ||
+    n.includes('cao bằng') ||
+    n.includes('lạng sơn') ||
+    n.includes('sơn la') ||
+    n.includes('điện biên') ||
+    n.includes('hòa bình') ||
+    n.includes('tuyên quang') ||
+    n.includes('bắc kạn') ||
+    n.includes('yên bái')
+  ) {
+    return 'Miền Bắc';
+  }
+  if (
+    n.includes('hồ chí minh') ||
+    n.includes('cần thơ') ||
+    n.includes('bình dương') ||
+    n.includes('đồng nai') ||
+    n.includes('vũng tàu') ||
+    n.includes('long an') ||
+    n.includes('tiền giang') ||
+    n.includes('bến tre') ||
+    n.includes('vĩnh long') ||
+    n.includes('trà vinh') ||
+    n.includes('đồng tháp') ||
+    n.includes('an giang') ||
+    n.includes('kiên giang') ||
+    n.includes('hậu giang') ||
+    n.includes('sóc trăng') ||
+    n.includes('bạc liêu') ||
+    n.includes('cà mau') ||
+    n.includes('tây ninh') ||
+    n.includes('bình phước')
+  ) {
+    return 'Miền Nam';
+  }
+  return 'Miền Trung';
+}
 
 function matchPriceRange(price, range) {
   const num = Number(price || 0);
@@ -172,6 +223,9 @@ export default function Home() {
   const [onlySaved, setOnlySaved] = useState(false);
   const [toasts, setToasts] = useState([]);
 
+  // Thành phố nổi bật: 4 ô / hàng, mặc định 2 hàng = 8 thành phố, có nút mở rộng toàn bộ
+  const [showAllFeaturedCities, setShowAllFeaturedCities] = useState(false);
+
   // Giới hạn hiển thị Khách sạn & Resort: 16 ô (4 hàng) trên desktop, 8 ô (2 hàng) trên mobile
   const [showAllStays, setShowAllStays] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -240,6 +294,50 @@ export default function Home() {
     };
   }, []);
 
+  // Xây dựng danh sách thành phố từ vietnam-locales.json, ưu tiên HN, HCM, Huế, ĐN...
+  const featuredCitiesAll = useMemo(() => {
+    const rawList = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
+    const mapped = rawList
+      .map((loc, index) => {
+        const displayName = loc.Name || loc.FullName || '';
+        const fullName = loc.FullName || displayName;
+        if (!displayName) return null;
+
+        const districtHint =
+          DISTRICTS_BY_CITY[displayName] ||
+          DISTRICTS_BY_CITY[fullName] ||
+          (Array.isArray(loc.Districts)
+            ? loc.Districts.slice(0, 4).map((d) => d.Name || d.FullName).filter(Boolean)
+            : []);
+
+        return {
+          code: loc.Code || String(index),
+          name: displayName,
+          fullName,
+          queryCity: displayName,
+          region: resolveRegionLabel(fullName),
+          districts:
+            districtHint.length > 0
+              ? districtHint.join(', ')
+              : `Trung tâm ${displayName} và các khu vực lân cận`,
+          image: loc.image || loc.Image || FALLBACK_CITY_IMAGE,
+          rank: getCityPriorityRank(displayName),
+          originalIndex: index,
+        };
+      })
+      .filter(Boolean);
+
+    return mapped.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return a.originalIndex - b.originalIndex;
+    });
+  }, []);
+
+  const visibleFeaturedCities = useMemo(() => {
+    // 4 thành phố 1 hàng x 2 hàng = 8 thành phố mặc định
+    return showAllFeaturedCities ? featuredCitiesAll : featuredCitiesAll.slice(0, 8);
+  }, [featuredCitiesAll, showAllFeaturedCities]);
+
   const availableDistricts = useMemo(() => {
     const fromData = listings
       .filter((item) => city === 'ALL' || String(item.city || '').includes(city))
@@ -257,13 +355,17 @@ export default function Home() {
   const cityCounts = useMemo(() => {
     const counts = {};
     for (const item of listings) {
-      const c = String(item.city || '');
-      if (c.includes('Huế')) counts['Huế'] = (counts['Huế'] || 0) + 1;
-      if (c.includes('Hà Nội')) counts['Hà Nội'] = (counts['Hà Nội'] || 0) + 1;
-      if (c.includes('Hồ Chí Minh')) counts['TP. Hồ Chí Minh'] = (counts['TP. Hồ Chí Minh'] || 0) + 1;
+      const itemCity = String(item.city || '').toLowerCase();
+      if (!itemCity) continue;
+      for (const fc of featuredCitiesAll) {
+        const shortName = fc.name.replace(/^(Thành phố|Tỉnh)\s+/i, '').toLowerCase();
+        if (itemCity.includes(shortName)) {
+          counts[fc.name] = (counts[fc.name] || 0) + 1;
+        }
+      }
     }
     return counts;
-  }, [listings]);
+  }, [listings, featuredCitiesAll]);
 
   const handleCityChange = (e) => {
     setCity(e.target.value);
@@ -379,7 +481,6 @@ export default function Home() {
       item.category === 'HOMESTAY'
   );
 
-  // Reset trạng thái xem thêm khi bộ lọc/sắp xếp làm thay đổi danh sách stays
   useEffect(() => {
     setShowAllStays(false);
   }, [stays.length, category, city, district, priceRange, selectedAmenities, onlySaved, sortBy]);
@@ -501,7 +602,7 @@ export default function Home() {
 
       {/* <NearbyMapSection /> */}
 
-      {/* 3. THÀNH PHỐ NỔI BẬT */}
+      {/* 3. THÀNH PHỐ NỔI BẬT (4 ô / hàng, mặc định 2 hàng = 8 thành phố) */}
       <section id="thanh-pho-noi-bat" className="border-b border-slate-200 bg-white py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -514,55 +615,61 @@ export default function Home() {
               </h2>
             </div>
             <p className="text-sm text-slate-500">
-              Bấm vào từng thẻ thành phố để lọc nhanh quỹ phòng trọ, khách sạn &amp; resort
+              Ưu tiên Hà Nội, TP. Hồ Chí Minh, Huế, Đà Nẵng • Bấm để lọc nhanh chỗ ở
             </p>
           </div>
 
-          <div ref={cityScrollRef} className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {FEATURED_CITIES.map((cityItem) => {
+          <div
+            ref={cityScrollRef}
+            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {visibleFeaturedCities.map((cityItem) => {
               const count = cityCounts[cityItem.name] ?? 0;
               return (
                 <div
-                  key={cityItem.name}
+                  key={`${cityItem.code}-${cityItem.name}`}
                   onClick={() => filterByFeaturedCity(cityItem.queryCity)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') filterByFeaturedCity(cityItem.queryCity);
                   }}
-                  className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
+                  className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
                 >
                   <div>
-                    <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-slate-200">
+                    <div className="relative mb-3.5 h-32 overflow-hidden rounded-xl bg-slate-200">
                       <img
                         src={cityItem.image}
                         alt={cityItem.name}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = FALLBACK_CITY_IMAGE;
+                        }}
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent" />
-                      <div className="absolute left-3 top-3">
-                        <span className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-bold text-teal-800">
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
+                      <div className="absolute left-2.5 top-2.5">
+                        <span className="rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-bold text-teal-800">
                           {cityItem.region}
                         </span>
                       </div>
-                      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-white">
-                        <h3 className="truncate text-xl font-extrabold">{cityItem.name}</h3>
-                        <span className="shrink-0 rounded-lg bg-emerald-500/90 px-2.5 py-1 text-xs font-bold">
+                      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 text-white">
+                        <h3 className="truncate text-base font-extrabold">{cityItem.name}</h3>
+                        <span className="shrink-0 rounded-md bg-emerald-500/90 px-2 py-0.5 text-[11px] font-bold">
                           {loading ? '...' : `${count} chỗ ở`}
                         </span>
                       </div>
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-600">
-                      <strong className="text-slate-800">Khu vực trọng điểm:</strong>{' '}
-                      {cityItem.districts}.
+
+                    <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
+                      <strong className="text-slate-800">Khu vực:</strong> {cityItem.districts}
                     </p>
                   </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 text-xs">
-                    <span className="text-slate-600">
-                      Giá phổ biến:{' '}
-                      <strong className="text-sm text-teal-700">{cityItem.priceRange}</strong>
-                    </span>
-                    <span className="font-bold text-teal-700 transition group-hover:translate-x-1">
+
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-200/80 pt-2.5 text-xs">
+                    <span className="truncate text-[11px] text-slate-500">{cityItem.fullName}</span>
+                    <span className="shrink-0 font-bold text-teal-700 transition group-hover:translate-x-1">
                       Xem phòng →
                     </span>
                   </div>
@@ -570,6 +677,20 @@ export default function Home() {
               );
             })}
           </div>
+
+          {featuredCitiesAll.length > 8 && (
+            <div className="mt-8 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllFeaturedCities((prev) => !prev)}
+                className="cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:text-sm"
+              >
+                {showAllFeaturedCities
+                  ? 'Thu gọn về 2 hàng đầu tiên'
+                  : `Xem thêm tất cả thành phố (${featuredCitiesAll.length - 8} địa phương khác)`}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
