@@ -24,13 +24,14 @@ import { formatDateVN } from '../../lib/utils';
 const ROLE_META = {
   ADMIN: { label: 'Quản trị viên', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
   HOST: { label: 'Chủ cơ sở (Host)', badge: 'bg-teal-50 text-teal-700 border-teal-200' },
+  GUEST: { label: 'Khách hàng', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
   USER: { label: 'Khách hàng', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
 
 const STATUS_META = {
   ACTIVE: { label: 'Hoạt động', badge: 'bg-emerald-50 text-emerald-700' },
-  LOCKED: { label: 'Đã khóa', badge: 'bg-rose-50 text-rose-700' },
-  PENDING: { label: 'Chờ duyệt', badge: 'bg-amber-50 text-amber-700' },
+  INACTIVE: { label: 'Ngưng hoạt động', badge: 'bg-rose-50 text-rose-700' },
+  LOCKED: { label: 'Ngưng hoạt động', badge: 'bg-rose-50 text-rose-700' },
 };
 
 const INITIAL_CREATE_FORM = {
@@ -42,6 +43,11 @@ const INITIAL_CREATE_FORM = {
   companyName: '',
   defaultProfitPercent: 10,
 };
+
+function normalizeStatus(raw) {
+  const s = String(raw || 'ACTIVE').toUpperCase();
+  return s === 'LOCKED' || s === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+}
 
 async function callUpdateRole(userId, role) {
   if (typeof api.users?.updateRole === 'function') return api.users.updateRole(userId, role);
@@ -65,13 +71,13 @@ async function callVerifyHost(userId, isVerified) {
 
 async function callChangePassword(userId, newPassword) {
   if (typeof api.users?.updatePassword === 'function') {
-    return api.users.updatePassword(userId, { password: newPassword });
+    return api.users.updatePassword(userId, newPassword);
   }
   if (typeof api.users?.changePassword === 'function') {
-    return api.users.changePassword(userId, { password: newPassword });
+    return api.users.changePassword(userId, { newPassword, password: newPassword });
   }
   if (typeof api.users?.resetPassword === 'function') {
-    return api.users.resetPassword(userId, { password: newPassword });
+    return api.users.resetPassword(userId, { newPassword, password: newPassword });
   }
   if (typeof api.users?.update === 'function') {
     return api.users.update(userId, { password: newPassword });
@@ -97,9 +103,9 @@ export default function UsersPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
 
-  // Modal đổi mật khẩu
   const [passwordTargetUser, setPasswordTargetUser] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -131,15 +137,16 @@ export default function UsersPage() {
       total: list.length,
       admins: list.filter((u) => String(u.role || '').toUpperCase() === 'ADMIN').length,
       hosts: list.filter((u) => String(u.role || '').toUpperCase() === 'HOST').length,
-      users: list.filter((u) => String(u.role || '').toUpperCase() === 'GUEST').length,
+      guests: list.filter((u) => ['GUEST', 'USER'].includes(String(u.role || '').toUpperCase())).length,
     };
   }, [data]);
 
   const filteredUsers = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return (Array.isArray(data) ? data : []).filter((u) => {
-      const role = String(u.role || 'USER').toUpperCase();
-      const status = String(u.status || 'ACTIVE').toUpperCase();
+      const rawRole = String(u.role || 'GUEST').toUpperCase();
+      const role = rawRole === 'USER' ? 'GUEST' : rawRole;
+      const status = normalizeStatus(u.status);
       if (roleFilter !== 'ALL' && role !== roleFilter) return false;
       if (statusFilter !== 'ALL' && status !== statusFilter) return false;
       if (!q) return true;
@@ -212,16 +219,16 @@ export default function UsersPage() {
       return;
     }
 
-    const currentStatus = String(targetUser.status || 'ACTIVE').toUpperCase();
-    const nextStatus = currentStatus === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+    const currentStatus = normalizeStatus(targetUser.status);
+    const nextStatus = currentStatus === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
 
     setBusyId(String(targetId));
     try {
       await callUpdateStatus(targetId, nextStatus);
       notify(
-        nextStatus === 'LOCKED'
-          ? `Đã khóa tài khoản ${targetUser.fullName}`
-          : `Đã mở khóa tài khoản ${targetUser.fullName}`
+        nextStatus === 'INACTIVE'
+          ? `Đã chuyển ${targetUser.fullName} sang Ngưng hoạt động`
+          : `Đã kích hoạt lại tài khoản ${targetUser.fullName}`
       );
       await reload();
     } catch (err) {
@@ -252,11 +259,22 @@ export default function UsersPage() {
     }
   }
 
+  function openPasswordModal(row) {
+    setPasswordTargetUser(row);
+    setNewPassword('');
+    setConfirmPassword('');
+  }
+
   async function handleSubmitPasswordChange(e) {
     e.preventDefault();
     if (!passwordTargetUser) return;
     const targetId = passwordTargetUser._id || passwordTargetUser.id;
     if (!targetId) return;
+
+    if (newPassword !== confirmPassword) {
+      notify('Mật khẩu xác nhận không khớp.', true);
+      return;
+    }
 
     setSavingPassword(true);
     try {
@@ -264,6 +282,7 @@ export default function UsersPage() {
       notify(`Đã đổi mật khẩu cho ${passwordTargetUser.fullName}`);
       setPasswordTargetUser(null);
       setNewPassword('');
+      setConfirmPassword('');
     } catch (err) {
       notify(err?.message || 'Lỗi khi đổi mật khẩu', true);
     } finally {
@@ -320,8 +339,9 @@ export default function UsersPage() {
       header: 'Vai trò',
       render: (row) => {
         const rowId = String(row._id || row.id || '');
-        const role = String(row.role || 'USER').toUpperCase();
-        const meta = ROLE_META[role] || ROLE_META.USER;
+        const rawRole = String(row.role || 'GUEST').toUpperCase();
+        const role = rawRole === 'USER' ? 'GUEST' : rawRole;
+        const meta = ROLE_META[role] || ROLE_META.GUEST;
         const self = isCurrentAccount(row);
 
         return (
@@ -348,7 +368,7 @@ export default function UsersPage() {
     {
       header: 'Trạng thái',
       render: (row) => {
-        const status = String(row.status || 'ACTIVE').toUpperCase();
+        const status = normalizeStatus(row.status);
         const meta = STATUS_META[status] || STATUS_META.ACTIVE;
         return (
           <span
@@ -374,7 +394,7 @@ export default function UsersPage() {
         const rowId = String(row._id || row.id || '');
         const self = isCurrentAccount(row);
         const isHost = String(row.role || '').toUpperCase() === 'HOST';
-        const isLocked = String(row.status || '').toUpperCase() === 'LOCKED';
+        const isInactive = normalizeStatus(row.status) === 'INACTIVE';
         const isRowBusy = busyId === rowId;
 
         return (
@@ -395,12 +415,9 @@ export default function UsersPage() {
             <Button
               type="button"
               variant="secondary"
-              disabled={isRowBusy}
+              disabled={isRowBusy || self}
               className="h-8 w-[116px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
-              onClick={() => {
-                setPasswordTargetUser(row);
-                setNewPassword('');
-              }}
+              onClick={() => openPasswordModal(row)}
             >
               <KeyRound size={13} /> Đổi mật khẩu
             </Button>
@@ -412,8 +429,8 @@ export default function UsersPage() {
               className="h-8 w-[84px] shrink-0 justify-center whitespace-nowrap px-2.5 text-xs"
               onClick={() => handleToggleStatus(row)}
             >
-              {isLocked ? <Unlock size={13} /> : <Lock size={13} />}
-              {isLocked ? 'Mở khóa' : 'Khóa'}
+              {isInactive ? <Unlock size={13} /> : <Lock size={13} />}
+              {isInactive ? 'Mở khóa' : 'Khóa'}
             </Button>
 
             <Button
@@ -443,7 +460,6 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Modal Đổi mật khẩu */}
       {passwordTargetUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <form
@@ -466,20 +482,37 @@ export default function UsersPage() {
               </button>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
-                Mật khẩu mới (tối thiểu 6 ký tự) *
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                autoFocus
-                placeholder="Nhập mật khẩu mới..."
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Mật khẩu mới (tối thiểu 6 ký tự) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoFocus
+                  placeholder="Nhập mật khẩu mới..."
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Nhập lại mật khẩu mới *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Xác nhận mật khẩu mới..."
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-teal-600"
+                />
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
@@ -525,7 +558,7 @@ export default function UsersPage() {
         />
         <StatCard
           title="Khách hàng (GUEST)"
-          value={loading ? '...' : stats.users}
+          value={loading ? '...' : stats.guests}
           subtitle="Người dùng đặt phòng & xem trọ"
           icon={<UserIcon size={20} />}
         />
@@ -641,9 +674,8 @@ export default function UsersPage() {
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
           >
             <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Đang hoạt động</option>
-            <option value="LOCKED">Đã khóa</option>
-            <option value="PENDING">Chờ duyệt</option>
+            <option value="ACTIVE">Hoạt động (ACTIVE)</option>
+            <option value="INACTIVE">Ngưng hoạt động (INACTIVE)</option>
           </select>
         </div>
       </div>
