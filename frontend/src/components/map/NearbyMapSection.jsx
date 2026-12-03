@@ -239,8 +239,8 @@ export default function NearbyMapSection() {
                         <Link
                           to={
                             place.entityType === 'RENTAL_ROOM'
-                              ? `/phong-tro/${place.slug || place._id}`
-                              : `/nha-nghi/${place.slug || place._id}`
+                              ? `/rental-rooms/${place.slug || place._id}`
+                              : `/accommodation/${place.slug || place._id}`
                           }
                           className="mt-1 inline-block rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-bold text-white"
                         >

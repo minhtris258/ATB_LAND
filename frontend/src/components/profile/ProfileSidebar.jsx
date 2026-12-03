@@ -36,7 +36,7 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
       ? { label: 'Quản lý người dùng', path: '/admin/users' }
       : role === 'HOST'
         ? { label: 'Quản lý đơn đặt phòng', path: '/host/bookings' }
-        : { label: 'Xem phòng trọ cho thuê', path: '/#danh-sach-phong-tro' };
+        : { label: 'Xem phòng trọ cho thuê', path: '/#danh-sach-rental-rooms' };
 
   const PrimaryIcon = primaryAction.icon;
 

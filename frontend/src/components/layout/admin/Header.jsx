@@ -22,8 +22,9 @@ export default function Header({ onMobileMenuClick }) {
   }
 
   return (
-    <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8">
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-8">
       <button
+        type="button"
         onClick={onMobileMenuClick}
         className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
         aria-label="Mở menu"
@@ -44,6 +45,7 @@ export default function Header({ onMobileMenuClick }) {
         </div>
 
         <button
+          type="button"
           onClick={handleLogout}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-red-600"
           title="Đăng xuất"

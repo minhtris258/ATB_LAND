@@ -6,16 +6,6 @@ import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import VIETNAM_LOCALES from '../data/vietnam-locales.json';
 
-const DISTRICTS_BY_CITY = {
-  'Thành phố Huế': ['Quận Thuận Hóa', 'Quận Phú Xuân', 'Thị xã Hương Thủy', 'Huyện Phú Lộc'],
-  'Huế': ['Thuận Hóa', 'Phú Xuân', 'Vỹ Dạ', 'Lăng Cô', 'Thuận An'],
-  'Thành phố Hà Nội': ['Quận Hoàn Kiếm', 'Quận Cầu Giấy', 'Quận Tây Hồ'],
-  'Hà Nội': ['Cầu Giấy', 'Đống Đa', 'Tây Hồ', 'Hoàn Kiếm', 'Ba Đình'],
-  'Thành phố Hồ Chí Minh': ['Quận 1', 'Quận Bình Thạnh', 'Phú Nhuận'],
-  'TP. Hồ Chí Minh': ['Bình Thạnh', 'Quận 1', 'TP. Thủ Đức', 'Quận 7', 'Phú Nhuận'],
-  'Đà Nẵng': ['Hải Châu', 'Sơn Trà', 'Ngũ Hành Sơn', 'Thanh Khê'],
-};
-
 const PRIORITY_CITY_ORDER = [
   'Hà Nội',
   'TP. Hồ Chí Minh',
@@ -114,8 +104,8 @@ function matchPriceRange(price, range) {
 function getDetailRoute(item) {
   const identifier = item.slug || item.id;
   return item.entityType === 'RENTAL_ROOM'
-    ? `/phong-tro/${identifier}`
-    : `/nha-nghi/${identifier}`;
+    ? `/rental-rooms/${identifier}`
+    : `/accommodation/${identifier}`;
 }
 
 function normalizeAccommodation(item) {
@@ -148,15 +138,15 @@ function normalizeAccommodation(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
+          url: m.url,
+          caption: m.caption || item.title,
+        }))
         : [
-            {
-              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+          {
+            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+            caption: item.title,
+          },
+        ],
     description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
   };
 }
@@ -191,15 +181,15 @@ function normalizeRentalRoom(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
+          url: m.url,
+          caption: m.caption || item.title,
+        }))
         : [
-            {
-              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+          {
+            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+            caption: item.title,
+          },
+        ],
     description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
 }
@@ -223,10 +213,7 @@ export default function Home() {
   const [onlySaved, setOnlySaved] = useState(false);
   const [toasts, setToasts] = useState([]);
 
-  // Thành phố nổi bật: 4 ô / hàng, mặc định 2 hàng = 8 thành phố, có nút mở rộng toàn bộ
   const [showAllFeaturedCities, setShowAllFeaturedCities] = useState(false);
-
-  // Giới hạn hiển thị Khách sạn & Resort: 16 ô (4 hàng) trên desktop, 8 ô (2 hàng) trên mobile
   const [showAllStays, setShowAllStays] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -294,7 +281,6 @@ export default function Home() {
     };
   }, []);
 
-  // Xây dựng danh sách thành phố từ vietnam-locales.json, ưu tiên HN, HCM, Huế, ĐN...
   const featuredCitiesAll = useMemo(() => {
     const rawList = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
     const mapped = rawList
@@ -303,12 +289,15 @@ export default function Home() {
         const fullName = loc.FullName || displayName;
         if (!displayName) return null;
 
-        const districtHint =
-          DISTRICTS_BY_CITY[displayName] ||
-          DISTRICTS_BY_CITY[fullName] ||
-          (Array.isArray(loc.Districts)
-            ? loc.Districts.slice(0, 4).map((d) => d.Name || d.FullName).filter(Boolean)
-            : []);
+        const subItems = Array.isArray(loc.Districts)
+          ? loc.Districts
+          : Array.isArray(loc.Wards)
+            ? loc.Wards
+            : [];
+        const districtHint = subItems
+          .slice(0, 4)
+          .map((d) => d.Name || d.FullName)
+          .filter(Boolean);
 
         return {
           code: loc.Code || String(index),
@@ -334,22 +323,35 @@ export default function Home() {
   }, []);
 
   const visibleFeaturedCities = useMemo(() => {
-    // 4 thành phố 1 hàng x 2 hàng = 8 thành phố mặc định
     return showAllFeaturedCities ? featuredCitiesAll : featuredCitiesAll.slice(0, 8);
   }, [featuredCitiesAll, showAllFeaturedCities]);
 
   const availableDistricts = useMemo(() => {
-    const fromData = listings
-      .filter((item) => city === 'ALL' || String(item.city || '').includes(city))
+    const fromListings = listings
+      .filter((item) => city === 'ALL' || String(item.city || '').toLowerCase().includes(city.toLowerCase()))
       .map((item) => item.district)
       .filter(Boolean);
 
-    const fallback =
+    const rawList = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
+    const matchedLocales =
       city === 'ALL'
-        ? Object.values(DISTRICTS_BY_CITY).flat()
-        : DISTRICTS_BY_CITY[city] || [];
+        ? rawList
+        : rawList.filter((loc) =>
+          [loc.Name, loc.FullName]
+            .filter(Boolean)
+            .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
+        );
 
-    return Array.from(new Set([...fromData, ...fallback]));
+    const fromLocales = matchedLocales.flatMap((loc) => {
+      const subItems = Array.isArray(loc.Districts)
+        ? loc.Districts
+        : Array.isArray(loc.Wards)
+          ? loc.Wards
+          : [];
+      return subItems.map((d) => d.Name || d.FullName).filter(Boolean);
+    });
+
+    return Array.from(new Set([...fromListings, ...fromLocales]));
   }, [listings, city]);
 
   const cityCounts = useMemo(() => {
@@ -721,11 +723,10 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                onlySaved
+              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-200 hover:bg-rose-50'
-              }`}
+                }`}
             >
               <svg className="h-4 w-4 fill-current text-rose-500" viewBox="0 0 24 24">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
@@ -748,7 +749,7 @@ export default function Home() {
         </div>
 
         {/* KHU VỰC 1: PHÒNG TRỌ & CĂN HỘ */}
-        <section id="danh-sach-phong-tro" className="scroll-mt-24">
+        <section id="danh-sach-rental-rooms" className="scroll-mt-24">
           <div className="mb-6 flex flex-col justify-between gap-3 border-b-2 border-teal-600/20 pb-4 sm:flex-row sm:items-end">
             <div>
               <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-teal-700">
@@ -966,6 +967,31 @@ export default function Home() {
               </p>
             </div>
           </div>
+        </div>
+      </section>
+      <section className='mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8'>
+        <div className='text-sm'>
+          <h2 className='font-bold text-2xl text-teal-600'> Hỏi đáp Khách Hàng</h2>
+          <p className='font-bold'>K: 1. ATB LAND là gì?</p>
+          <p className='text-zinc-700 py-1'>A: ATB LAND là nền tảng cung cấp thông tin về phòng trọ, nhà cho thuê, căn hộ, khách sạn và homestay, giúp người có nhu cầu thuê dễ dàng tìm kiếm và kết nối với người cho thuê.</p>
+          <p className='font-bold'>K: 2. Có thể tìm phòng trọ ở những tỉnh, thành nào trên ATB LAND?</p>
+          <p className='text-zinc-700 py-1'>A: ATB LAND cung cấp thông tin phòng trọ tại nhiều tỉnh, thành trên cả nước. Người dùng có thể lựa chọn khu vực cụ thể để tìm kiếm những tin phù hợp với nhu cầu.</p>
+          <p className='font-bold'>K: 3. ATB LAND có những loại hình chỗ ở nào?</p>
+          <p className='text-zinc-700 py-1'>A: Bạn có thể tìm phòng trọ, nhà nguyên căn, căn hộ cho thuê, khách sạn và homestay trên hệ thống ATB LAND.</p>
+          <p className='font-bold'>K: 4. Có thể tìm phòng theo quận, huyện hoặc vị trí không?</p>
+          <p className='text-zinc-700 py-1'>A: Có. ATB LAND hỗ trợ tìm kiếm theo tỉnh/thành, quận/huyện và vị trí, giúp người thuê thu hẹp phạm vi tìm kiếm và dễ dàng tìm phòng gần trường học, nơi làm việc hoặc khu vực mong muốn.</p>
+          <p className='font-bold'>K: 5. Có thể tìm phòng trên ATB LAND theo mức giá không?</p>
+          <p className='text-zinc-700 py-1'>A: Có. Khi tìm phòng, bạn có thể tham khảo thông tin giá thuê được chủ trọ cung cấp trong từng tin đăng để lựa chọn những phòng phù hợp với ngân sách.</p>
+          <p className='font-bold'>K: 6. Thông tin phòng trọ trên ATB LAND có được cập nhật thường xuyên không?</p>
+          <p className='text-zinc-700 py-1'>A: ATB LAND xây dựng hệ thống để người cho thuê đăng và cập nhật thông tin phòng. Người tìm phòng nên ưu tiên những tin mới và xác nhận lại tình trạng phòng trực tiếp với chủ trọ trước khi thuê.</p>
+          <p className='font-bold'>K: 7. Có cần đăng ký tài khoản để tìm phòng trọ không?</p>
+          <p className='text-zinc-700 py-1'>A: Theo quy chế của ATB LAND, người thuê đăng ký tài khoản để tìm hiểu thông tin phòng trọ, nhà cho thuê và chỗ ở ghép.</p>
+          <p className='font-bold'>K: 8. Có nên đi xem phòng trước khi quyết định thuê không?</p>
+          <p className='text-zinc-700 py-1'>A: Có. ATB LAND khuyến nghị người thuê tìm hiểu kỹ thông tin, liên hệ với người cho thuê và đến xem phòng trực tiếp trước khi đưa ra quyết định thuê.</p>
+          <p className='font-bold'>K: 9. ATB LAND có trực tiếp cho thuê phòng không?</p>
+          <p className='text-zinc-700 py-1'>A: Không. ATB LAND là nền tảng cung cấp thông tin và kết nối người tìm trọ với người cho thuê. Việc thuê phòng, giá thuê, tiền cọc và hợp đồng sẽ do người thuê và người cho thuê trực tiếp thỏa thuận.</p>
+
+
         </div>
       </section>
     </div>

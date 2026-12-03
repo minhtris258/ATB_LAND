@@ -69,7 +69,7 @@
         <nav class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
           <a href="#trang-chu" class="hover:text-accent-600 transition py-2">Trang chủ</a>
           <a href="#thanh-pho-noi-bat" class="hover:text-accent-600 transition py-2">Thành phố nổi bật</a>
-          <a href="#danh-sach-phong-tro" class="hover:text-accent-600 transition py-2">Phòng trọ &amp; Căn hộ</a>
+          <a href="#danh-sach-rental-rooms" class="hover:text-accent-600 transition py-2">Phòng trọ &amp; Căn hộ</a>
           <a href="#danh-sach-ks-resort" class="hover:text-accent-600 transition py-2">Khách sạn &amp; Resort</a>
           <a href="#cam-ket-phap-ly" class="hover:text-accent-600 transition py-2">Cam kết &amp; Pháp lý</a>
         </nav>
@@ -119,7 +119,7 @@
     <div id="mobile-menu" class="hidden md:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-2">
       <a href="#trang-chu" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-brand-600">Trang chủ</a>
       <a href="#thanh-pho-noi-bat" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-accent-600">Thành phố nổi bật</a>
-      <a href="#danh-sach-phong-tro" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-accent-600">Phòng trọ &amp; Căn hộ</a>
+      <a href="#danh-sach-rental-rooms" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-accent-600">Phòng trọ &amp; Căn hộ</a>
       <a href="#danh-sach-ks-resort" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-accent-600">Khách sạn &amp; Resort</a>
       <a href="#cam-ket-phap-ly" onclick="closeMobileMenu()" class="block px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-accent-50 hover:text-accent-600">Cam kết &amp; Pháp lý</a>
       <div class="pt-3 border-t border-slate-100">
@@ -423,7 +423,7 @@
     </div>
 
     <!-- KHU VỰC 1: PHÒNG TRỌ & CĂN HỘ (THUÊ THEO THÁNG) -->
-    <section id="danh-sach-phong-tro" class="scroll-mt-24">
+    <section id="danh-sach-rental-rooms" class="scroll-mt-24">
       <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 mb-6 border-b-2 border-accent-600/20">
         <div>
           <span class="inline-block px-2.5 py-0.5 rounded-lg bg-accent-100 text-accent-700 text-xs font-bold uppercase tracking-wider">
@@ -1544,7 +1544,7 @@
     function renderListings() {
       updateCountersUI();
 
-      const roomsSection = document.getElementById('danh-sach-phong-tro');
+      const roomsSection = document.getElementById('danh-sach-rental-rooms');
       const staysSection = document.getElementById('danh-sach-ks-resort');
       const roomsGrid = document.getElementById('rooms-grid');
       const staysGrid = document.getElementById('stays-grid');

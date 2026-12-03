@@ -398,7 +398,7 @@ export default function ProfileSectionsPanel({
               {savedList.map((item) => (
                 <div
                   key={item._id}
-                  onClick={() => navigate(`/nha-nghi/${item.slug || item._id}`)}
+                  onClick={() => navigate(`/accommodation/${item.slug || item._id}`)}
                   className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 transition hover:border-blue-400 hover:bg-blue-50/20"
                 >
                   <div>

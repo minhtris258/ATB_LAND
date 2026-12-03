@@ -36,7 +36,7 @@ export default function Footer({ onOpenPostGuide }) {
             </h4>
             <ul className="space-y-2 text-sm text-slate-400">
               <li>
-                <a href="#danh-sach-phong-tro" className="hover:text-white transition">
+                <a href="#danh-sach-rental-rooms" className="hover:text-white transition">
                   Tìm phòng trọ
                 </a>
               </li>

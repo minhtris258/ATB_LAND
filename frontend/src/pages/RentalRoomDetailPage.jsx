@@ -505,7 +505,7 @@ export default function RentalRoomDetailPage() {
             {otherFiltered.map((room) => (
               <article
                 key={room.id}
-                onClick={() => navigate(`/phong-tro/${room.slug || room.id}`)}
+                onClick={() => navigate(`/rental-rooms/${room.slug || room.id}`)}
                 className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
               >
                 <img

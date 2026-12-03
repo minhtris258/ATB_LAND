@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Menu,
@@ -10,14 +10,116 @@ import {
   CalendarCheck,
   Heart,
   ChevronDown,
+  ArrowRight,
+  MapPin,
 } from 'lucide-react';
 import logoAtbLand from '../../assets/logo-atb-land.png';
 import { useAuth } from '../../hooks/useAuth';
+import VIETNAM_LOCALES from '../../data/vietnam-locales.json';
+
+const PRIORITY_CITIES = ['Hà Nội', 'Hồ Chí Minh', 'Huế', 'Đà Nẵng'];
+
+const MEGA_MENU_CONFIG = {
+  '/rental-rooms': {
+    label: 'Phòng Trọ',
+    basePath: '/rental-rooms',
+    typesTitle: 'Theo loại phòng',
+    types: [
+      { label: 'Phòng trọ tiêu chuẩn', value: 'BOARDING_ROOM' },
+      { label: 'Căn hộ Studio', value: 'STUDIO' },
+      { label: 'Căn hộ mini', value: 'MINI_APARTMENT' },
+      { label: 'Nhà nguyên căn', value: 'WHOLE_HOUSE' },
+      { label: 'Sleepbox tiện nghi', value: 'SLEEPBOX' },
+    ],
+    prices: [
+      { label: 'Dưới 2 triệu / tháng', value: 'UNDER_2M' },
+      { label: '2 – 4 triệu / tháng', value: '2M_TO_4M' },
+      { label: '4 – 6 triệu / tháng', value: '4M_TO_6M' },
+      { label: 'Trên 6 triệu / tháng', value: 'OVER_6M' },
+    ],
+    ctaTitle: 'Chưa tìm được phòng ưng ý?',
+    ctaDesc: 'Khám phá bản đồ phòng trọ chính chủ, không thu cọc online, hẹn xem trực tiếp.',
+    ctaButton: 'Xem tất cả phòng trọ',
+    ctaLink: '/rental-rooms',
+    guideText: 'Quy chế & chống tin ảo',
+    guideLink: '/quy-che-phap-ly',
+  },
+  '/accommodation': {
+    label: 'Khách Sạn',
+    basePath: '/accommodation',
+    typesTitle: 'Theo hình thức đặt',
+    types: [
+      { label: 'Combo nghỉ theo giờ', value: 'HOURLY' },
+      { label: 'Nghỉ qua đêm (19h → 12h)', value: 'OVERNIGHT' },
+      { label: 'Lưu trú theo ngày', value: 'DAILY' },
+      { label: 'Hạng phòng Deluxe & Suite', value: 'DELUXE' },
+    ],
+    prices: [
+      { label: 'Dưới 500k', value: 'UNDER_500K' },
+      { label: '500k – 1 triệu', value: '500K_TO_1M' },
+      { label: '1 – 2 triệu', value: '1M_TO_2M' },
+      { label: 'Trên 2 triệu', value: 'OVER_2M' },
+    ],
+    ctaTitle: 'Đặt phòng linh hoạt theo giờ',
+    ctaDesc: 'Chọn khung giờ đến & giờ đi trực quan, xác nhận tức thì và thanh toán tại chỗ.',
+    ctaButton: 'Khám phá khách sạn',
+    ctaLink: '/accommodation',
+    guideText: 'Booking tự động 24/7',
+    guideLink: '/booking-tu-dong',
+  },
+  '/homestay': {
+    label: 'Homestay',
+    basePath: '/homestay',
+    typesTitle: 'Phong cách Homestay',
+    types: [
+      { label: 'Homestay trung tâm phố', value: 'CITY_HOMESTAY' },
+      { label: 'Homestay view sông / biển', value: 'VIEW_HOMESTAY' },
+      { label: 'Combo nghỉ theo giờ', value: 'HOURLY' },
+      { label: 'Nghỉ qua đêm (19h → 12h)', value: 'OVERNIGHT' },
+    ],
+    prices: [
+      { label: 'Dưới 500k', value: 'UNDER_500K' },
+      { label: '500k – 1 triệu', value: '500K_TO_1M' },
+      { label: '1 – 2 triệu', value: '1M_TO_2M' },
+      { label: 'Trên 2 triệu', value: 'OVER_2M' },
+    ],
+    ctaTitle: 'Không gian bản địa ấm cúng',
+    ctaDesc: 'Homestay xác thực chính chủ tại Huế, Đà Nẵng, Hà Nội, TP.HCM.',
+    ctaButton: 'Xem tất cả Homestay',
+    ctaLink: '/homestay',
+    guideText: 'Đăng ký làm Host ATB LAND',
+    guideLink: '/register-enterprise',
+  },
+  '/Resort': {
+    label: 'Resort',
+    basePath: '/Resort',
+    typesTitle: 'Loại hình nghỉ dưỡng',
+    types: [
+      { label: 'Resort ven biển', value: 'BEACH_RESORT' },
+      { label: 'Villa & Bungalow riêng tư', value: 'VILLA' },
+      { label: 'Nghỉ dưỡng cuối tuần', value: 'DAILY' },
+      { label: 'Tiêu chuẩn 4★ – 5★', value: 'LUXURY' },
+    ],
+    prices: [
+      { label: '1 – 2 triệu / đêm', value: '1M_TO_2M' },
+      { label: '2 – 4 triệu / đêm', value: '2M_TO_4M' },
+      { label: '4 – 6 triệu / đêm', value: '4M_TO_6M' },
+      { label: 'Trên 6 triệu / đêm', value: 'OVER_6M' },
+    ],
+    ctaTitle: 'Kỳ nghỉ dưỡng trọn vẹn',
+    ctaDesc: 'Đặt trực tiếp với khu nghỉ dưỡng đối tác, giá minh bạch không phí ẩn.',
+    ctaButton: 'Xem tất cả Resort',
+    ctaLink: '/Resort',
+    guideText: 'Tòa nhà & điểm đến nổi bật',
+    guideLink: '/toa-nha-noi-bat',
+  },
+};
 
 const NAV_ITEMS = [
-  { label: 'Phòng Trọ', to: '/phong-tro' },
-  { label: 'Nhà Nghỉ', to: '/nha-nghi' },
-  { label: 'Homestay', to: '/homestay' },
+  { label: 'Phòng Trọ', to: '/rental-rooms', hasMega: true },
+  { label: 'Khách Sạn', to: '/accommodation', hasMega: true },
+  { label: 'Homestay', to: '/homestay', hasMega: true },
+  { label: 'Resort', to: '/Resort', hasMega: true },
   { label: 'Tòa nhà nổi bật', to: '/toa-nha-noi-bat' },
   { label: 'Booking Tự Động', to: '/booking-tu-dong' },
   { label: 'Quy chế & Pháp lý', to: '/quy-che-phap-ly' },
@@ -26,7 +128,12 @@ const NAV_ITEMS = [
 export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [openMegaKey, setOpenMegaKey] = useState(null);
+  const [selectedCityCode, setSelectedCityCode] = useState('');
+  const [mobileExpandedNav, setMobileExpandedNav] = useState(null);
+
   const dropdownRef = useRef(null);
+  const headerRef = useRef(null);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -35,16 +142,75 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
   const displayName = user?.fullName || user?.email || 'Người dùng';
   const avatarInitial = displayName.charAt(0).toUpperCase();
 
-  // Tự động đóng dropdown khi click ra ngoài
+  // Chuẩn hóa danh sách thành phố & quận/phường từ vietnam-locales.json (ưu tiên HN, HCM, Huế, ĐN)
+  const localeCities = useMemo(() => {
+    const raw = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
+    const normalized = raw
+      .map((item, idx) => {
+        const name = item.Name || item.FullName || '';
+        const fullName = item.FullName || name;
+        const districts = Array.isArray(item.Districts)
+          ? item.Districts.map((d) => d.Name || d.FullName).filter(Boolean)
+          : Array.isArray(item.Wards)
+            ? item.Wards.map((w) => w.Name || w.FullName).filter(Boolean)
+            : [];
+        const pIndex = PRIORITY_CITIES.findIndex((p) =>
+          name.toLowerCase().includes(p.toLowerCase())
+        );
+        return {
+          code: item.Code || String(idx),
+          name,
+          fullName,
+          districts,
+          rank: pIndex === -1 ? 999 : pIndex,
+          idx,
+        };
+      })
+      .filter((c) => c.name);
+
+    return normalized.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedCityCode && localeCities.length > 0) {
+      setSelectedCityCode(localeCities[0].code);
+    }
+  }, [localeCities, selectedCityCode]);
+
+  const activeLocaleCity = useMemo(() => {
+    return localeCities.find((c) => c.code === selectedCityCode) || localeCities[0] || null;
+  }, [localeCities, selectedCityCode]);
+
+  // Đóng dropdown & mega-menu khi đổi route hoặc click ra ngoài
+  useEffect(() => {
+    setOpenMegaKey(null);
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
+
   useEffect(() => {
     function handleClickOutside(e) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
         setUserMenuOpen(false);
       }
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setOpenMegaKey(null);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const navigateWithFilter = (basePath, paramsObj = {}) => {
+    const searchParams = new URLSearchParams();
+    Object.entries(paramsObj).forEach(([k, v]) => {
+      if (v && v !== 'ALL') searchParams.set(k, v);
+    });
+    const qs = searchParams.toString();
+    setOpenMegaKey(null);
+    setMobileMenuOpen(false);
+    navigate(`${basePath}${qs ? `?${qs}` : ''}`);
+  };
 
   const handleLoginClick = () => {
     setMobileMenuOpen(false);
@@ -76,7 +242,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
   };
 
   const desktopNavClass = ({ isActive }) =>
-    `relative py-2 text-base transition ${
+    `relative inline-flex items-center gap-1 py-2 text-base transition ${
       isActive
         ? 'font-bold text-teal-700 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-teal-700'
         : 'font-semibold text-slate-600 hover:text-teal-700'
@@ -98,9 +264,14 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
 
   const isLoginActive = location.pathname === '/login';
   const isHostRegisterActive = location.pathname === '/register-enterprise';
+  const activeMegaData = openMegaKey ? MEGA_MENU_CONFIG[openMegaKey] : null;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+    <header
+      ref={headerRef}
+      onMouseLeave={() => setOpenMegaKey(null)}
+      className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur"
+    >
       <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           {/* Logo ATB LAND */}
@@ -110,17 +281,38 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
               alt="Logo ATB LAND"
               className="h-auto w-30 object-cover transition"
             />
-
           </Link>
 
-          {/* Menu Desktop (tự động sáng mục đang truy cập) */}
+          {/* Menu Desktop + kích hoạt Mega Menu lọc nhanh */}
           <nav className="hidden items-center gap-6 md:flex">
-            {NAV_ITEMS.map((item) => (
-              <NavLink key={item.to} to={item.to} className={desktopNavClass}>
-                {item.label}
-              </NavLink>
-            ))}
-
+            {NAV_ITEMS.map((item) =>
+              item.hasMega ? (
+                <div
+                  key={item.to}
+                  onMouseEnter={() => setOpenMegaKey(item.to)}
+                  className="relative flex items-center"
+                >
+                  <NavLink to={item.to} className={desktopNavClass}>
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        openMegaKey === item.to ? 'rotate-180 text-teal-700' : 'text-slate-400'
+                      }`}
+                    />
+                  </NavLink>
+                </div>
+              ) : (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onMouseEnter={() => setOpenMegaKey(null)}
+                  className={desktopNavClass}
+                >
+                  {item.label}
+                </NavLink>
+              )
+            )}
           </nav>
 
           {/* Khu vực bên phải (Desktop) */}
@@ -168,7 +360,6 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
 
                   {userMenuOpen && (
                     <div className="absolute right-0 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-slate-200 bg-white py-1.5 shadow-xl">
-                      {/* Thông tin tóm tắt tài khoản */}
                       <div className="border-b border-slate-100 px-4 py-3">
                         <p className="truncate text-sm font-bold text-slate-900">{displayName}</p>
                         <p className="truncate text-xs text-slate-500">{user?.email || user?.phone}</p>
@@ -181,7 +372,6 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                         </span>
                       </div>
 
-                      {/* Các chức năng trong dropdown */}
                       <div className="py-1">
                         {isAdminOrHost && (
                           <NavLink
@@ -228,7 +418,6 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                         </NavLink>
                       </div>
 
-                      {/* Nút Đăng xuất */}
                       <div className="border-t border-slate-100 pt-1">
                         <button
                           type="button"
@@ -284,19 +473,260 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
         </div>
       </div>
 
-      {/* Menu Mobile (tự động sáng mục đang truy cập) */}
+      {/* MEGA MENU LỌC NHANH THEO THÀNH PHỐ / KHU VỰC / LOẠI HÌNH / MỨC GIÁ */}
+      {activeMegaData && (
+        <div
+          onMouseEnter={() => setOpenMegaKey(openMegaData.basePath)}
+          onMouseLeave={() => setOpenMegaKey(null)}
+          className="hidden border-t border-slate-100 bg-white shadow-2xl md:block"
+        >
+          <div className="mx-auto max-w-7xl px-6 py-7 lg:px-8">
+            {/* Thanh chọn nhanh Thành phố từ vietnam-locales.json */}
+            <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
+              <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <MapPin size={13} className="text-teal-600" /> Thành phố:
+              </span>
+              {localeCities.slice(0, 8).map((c) => {
+                const isSelected = activeLocaleCity?.code === c.code;
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onMouseEnter={() => setSelectedCityCode(c.code)}
+                    onClick={() => navigateWithFilter(activeMegaData.basePath, { city: c.name })}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      isSelected
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+              <select
+                aria-label="Chọn tỉnh thành phố khác"
+                value={activeLocaleCity?.code || ''}
+                onChange={(e) => setSelectedCityCode(e.target.value)}
+                className="ml-auto rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-teal-600"
+              >
+                {localeCities.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-12 gap-8">
+              {/* Cột 1: Theo quận / phường của thành phố đang chọn */}
+              <div className="col-span-3 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Theo khu vực ({activeLocaleCity?.name || 'Toàn quốc'})
+                </div>
+                <ul className="space-y-1.5">
+                  {(activeLocaleCity?.districts?.length > 0
+                    ? activeLocaleCity.districts.slice(0, 7)
+                    : ['Khu vực trung tâm', 'Gần đại học', 'Gần biển / Sông Hương']
+                  ).map((dist) => (
+                    <li key={dist}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigateWithFilter(activeMegaData.basePath, {
+                            city: activeLocaleCity?.name,
+                            district: dist,
+                          })
+                        }
+                        className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+                      >
+                        <span className="truncate">{dist}</span>
+                        <span className="text-xs font-normal text-slate-400">→</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigateWithFilter(activeMegaData.basePath, {
+                      city: activeLocaleCity?.name,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 pt-1 text-xs font-extrabold text-teal-700 hover:underline"
+                >
+                  Tất cả {activeLocaleCity?.name} <ArrowRight size={13} />
+                </button>
+              </div>
+
+              {/* Cột 2: Theo loại hình / gói */}
+              <div className="col-span-3 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  {activeMegaData.typesTitle}
+                </div>
+                <ul className="space-y-1.5">
+                  {activeMegaData.types.map((t) => (
+                    <li key={t.value}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigateWithFilter(activeMegaData.basePath, {
+                            city: activeLocaleCity?.name,
+                            type: t.value,
+                          })
+                        }
+                        className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+                      >
+                        <span>{t.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Cột 3: Theo mức giá */}
+              <div className="col-span-3 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Theo mức giá
+                </div>
+                <ul className="space-y-1.5">
+                  {activeMegaData.prices.map((p) => (
+                    <li key={p.value}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigateWithFilter(activeMegaData.basePath, {
+                            city: activeLocaleCity?.name,
+                            priceRange: p.value,
+                          })
+                        }
+                        className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+                      >
+                        <span>{p.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Cột 4: Thẻ CTA bên phải giống ảnh mẫu */}
+              <div className="col-span-3">
+                <div className="flex h-full flex-col justify-between rounded-2xl border border-teal-100 bg-teal-50/70 p-5">
+                  <div>
+                    <h4 className="text-sm font-extrabold text-slate-900">
+                      {activeMegaData.ctaTitle}
+                    </h4>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                      {activeMegaData.ctaDesc}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigateWithFilter(activeMegaData.ctaLink, {
+                          city: activeLocaleCity?.name,
+                        })
+                      }
+                      className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-teal-800"
+                    >
+                      {activeMegaData.ctaButton}
+                    </button>
+                    <Link
+                      to={activeMegaData.guideLink}
+                      onClick={() => setOpenMegaKey(null)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline"
+                    >
+                      {activeMegaData.guideText} <ArrowRight size={13} />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Menu Mobile */}
       {mobileMenuOpen && (
         <div className="space-y-1.5 border-t border-slate-100 bg-white px-4 py-4 md:hidden">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobileMenuOpen(false)}
-              className={mobileNavClass}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const mega = item.hasMega ? MEGA_MENU_CONFIG[item.to] : null;
+            const isExpanded = mobileExpandedNav === item.to;
+
+            return (
+              <div key={item.to}>
+                {mega ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <NavLink
+                        to={item.to}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={mobileNavClass}
+                      >
+                        {item.label}
+                      </NavLink>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMobileExpandedNav(isExpanded ? null : item.to)
+                        }
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                        aria-label={`Mở bộ lọc ${item.label}`}
+                      >
+                        <ChevronDown
+                          size={16}
+                          className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="mb-2 ml-3 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
+                        <div className="font-bold text-slate-500">Chọn thành phố:</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {localeCities.slice(0, 6).map((c) => (
+                            <button
+                              key={c.code}
+                              type="button"
+                              onClick={() => navigateWithFilter(mega.basePath, { city: c.name })}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="pt-1 font-bold text-slate-500">Theo mức giá:</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mega.prices.map((p) => (
+                            <button
+                              key={p.value}
+                              type="button"
+                              onClick={() =>
+                                navigateWithFilter(mega.basePath, { priceRange: p.value })
+                              }
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:border-teal-500 hover:text-teal-700"
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <NavLink
+                    to={item.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={mobileNavClass}
+                  >
+                    {item.label}
+                  </NavLink>
+                )}
+              </div>
+            );
+          })}
 
           <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
             {isAuthenticated ? (

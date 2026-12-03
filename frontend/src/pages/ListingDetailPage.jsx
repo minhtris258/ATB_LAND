@@ -124,8 +124,8 @@ function buildMonthGrid(year, monthIndex) {
 function getDetailRoute(item) {
   const identifier = item.slug || item.id;
   return item.entityType === 'RENTAL_ROOM'
-    ? `/phong-tro/${identifier}`
-    : `/nha-nghi/${identifier}`;
+    ? `/rental-rooms/${identifier}`
+    : `/accommodation/${identifier}`;
 }
 
 function extractPackages(rooms = [], accPricing = {}) {
@@ -1625,7 +1625,7 @@ export default function ListingDetailPage() {
           </div>
         </div>
 
-        <section id="danh-sach-phong-tro" className="scroll-mt-24">
+        <section id="danh-sach-rental-rooms" className="scroll-mt-24">
           <div className="mb-5 flex items-end justify-between border-b border-slate-200 pb-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
