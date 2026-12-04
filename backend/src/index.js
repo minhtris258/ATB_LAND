@@ -52,14 +52,29 @@ app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api', userRoutes);
 
-// Khởi chạy kết nối MongoDB & Server
+app.get('/', (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    message: '[ATB LAND] Backend API đang hoạt động mượt mà trên Vercel!',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// 2. Kết nối MongoDB
 connectDatabase(MONGO_URI)
   .then(() => {
-    app.listen(PORT, 'localhost', () => {
-      console.log(`[ATB LAND] Backend API đang chạy tại http://localhost:${PORT}`);
-    });
+    console.log('[ATB LAND] Đã kết nối MongoDB thành công');
   })
   .catch((err) => {
     console.error('[ATB LAND] Lỗi kết nối MongoDB:', err.message);
-    process.exit(1);
   });
+
+// 3. Chạy port ở máy cá nhân (Local)
+if (!process.env.VERCEL) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0:${PORT}`);
+  });
+}
+
+// 4. Xuất app cho Vercel (Bắt buộc)
+export default app;
