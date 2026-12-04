@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import AmenityIcon from '../components/ui/AmenityIcon';
+import LocationMapCard from '../components/map/LocationMapCard';
 
 const RENTAL_CATEGORY_LABELS = {
   BOARDING_ROOM: 'Phòng trọ',
@@ -79,6 +80,21 @@ function normalizeRentalRoom(raw) {
 
   const cat = String(raw.category || 'BOARDING_ROOM').toUpperCase();
 
+  // Hỗ trợ cả định dạng GeoJSON coordinates [lng, lat] lẫn lat/lng trực tiếp
+  const geoCoords = Array.isArray(raw?.location?.geo?.coordinates)
+    ? raw.location.geo.coordinates
+    : Array.isArray(raw?.location?.coordinates)
+      ? raw.location.coordinates
+      : null;
+  const longitude =
+    geoCoords && geoCoords.length >= 2
+      ? Number(geoCoords[0])
+      : (raw?.location?.lng ?? raw?.location?.longitude ?? null);
+  const latitude =
+    geoCoords && geoCoords.length >= 2
+      ? Number(geoCoords[1])
+      : (raw?.location?.lat ?? raw?.location?.latitude ?? null);
+
   return {
     id: String(raw._id),
     slug: raw.slug || raw._id,
@@ -95,6 +111,8 @@ function normalizeRentalRoom(raw) {
     ]
       .filter(Boolean)
       .join(', '),
+    latitude,
+    longitude,
     monthlyRent: Number(raw.pricing?.monthlyRent || 0),
     electricityPrice: raw.pricing?.electricityPrice
       ? `${formatVND(raw.pricing.electricityPrice)}/kWh`
@@ -279,7 +297,7 @@ export default function RentalRoomDetailPage() {
                 className="text-xs font-bold text-teal-700 hover:underline"
               >
                 ← Quay lại trang chủ
-              </button> 
+              </button>
               <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
                 {loading
                   ? 'Đang tải chi tiết phòng trọ...'
@@ -394,6 +412,13 @@ export default function RentalRoomDetailPage() {
                     </div>
                   </div>
                 )}
+
+                <LocationMapCard
+                  title={`Vị trí ${activeItem.title}`}
+                  address={activeItem.address}
+                  latitude={activeItem.latitude}
+                  longitude={activeItem.longitude}
+                />
               </div>
 
               <div className="lg:col-span-4">
@@ -501,7 +526,7 @@ export default function RentalRoomDetailPage() {
           <h2 className="mb-4 text-lg font-extrabold text-slate-900">
             Phòng trọ &amp; căn hộ khác
           </h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
             {otherFiltered.map((room) => (
               <article
                 key={room.id}

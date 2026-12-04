@@ -478,7 +478,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
         <div
           onMouseEnter={() => setOpenMegaKey(openMegaData.basePath)}
           onMouseLeave={() => setOpenMegaKey(null)}
-          className="hidden border-t border-slate-100 bg-white shadow-2xl md:block"
+          className="absolute inset-x-0 top-full z-50 hidden border-t border-slate-100 bg-white shadow-2xl md:block"
         >
           <div className="mx-auto max-w-7xl px-6 py-7 lg:px-8">
             {/* Thanh chọn nhanh Thành phố từ vietnam-locales.json */}
