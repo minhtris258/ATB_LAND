@@ -10,6 +10,7 @@ import {
   parseTimeToMinutes,
   buildDateTime,
 } from './availabilityController.js';
+import RentalRoom from '../models/RentalRoom.js';
 
 export { getHourlyAvailability, getBookingIntervalsForDate, isOverlapping } from './availabilityController.js';
 
@@ -385,10 +386,23 @@ export async function createBooking(req, res) {
 export async function getBookings(req, res) {
   try {
     const filter = {};
+    const role = String(req.user?.role || '').toUpperCase();
+
     if (req.query.phone) {
       filter['guestInfo.phone'] = String(req.query.phone).trim();
-    } else if (req.user?.role === 'ADMIN') {
+    } else if (role === 'ADMIN') {
       // Admin lấy toàn bộ
+    } else if (role === 'HOST') {
+      const [myAccs, myRentals] = await Promise.all([
+        Accommodation.find({ hostId: req.user.userId }).select('_id').lean(),
+        RentalRoom.find({ hostId: req.user.userId }).select('_id').lean(),
+      ]);
+      const accIds = myAccs.map((a) => a._id);
+      const rentalIds = myRentals.map((r) => r._id);
+      filter.$or = [
+        { accommodationId: { $in: accIds } },
+        { rentalRoomId: { $in: rentalIds } },
+      ];
     } else if (req.user) {
       filter.guestId = req.user.userId;
     } else {
@@ -405,6 +419,286 @@ export async function getBookings(req, res) {
       .sort({ createdAt: -1 });
 
     res.json({ success: true, data: bookings });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+const ALLOWED_BOOKING_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'CHECKED_IN',
+  'COMPLETED',
+  'CANCELLED',
+  'REJECTED',
+  'NO_SHOW',
+];
+
+async function canManageBooking(user, booking) {
+  if (!user || !booking) return false;
+  const role = String(user.role || '').toUpperCase();
+  if (role === 'ADMIN') return true;
+  if (role !== 'HOST') return false;
+
+  const userId = String(user.userId || user.id || '');
+  if (!userId) return false;
+
+  if (booking.accommodationId) {
+    const accId =
+      typeof booking.accommodationId === 'object'
+        ? booking.accommodationId._id
+        : booking.accommodationId;
+    const acc = await Accommodation.findById(accId).select('hostId').lean();
+    if (acc && String(acc.hostId) === userId) return true;
+  }
+
+  if (booking.rentalRoomId) {
+    const rentalId =
+      typeof booking.rentalRoomId === 'object'
+        ? booking.rentalRoomId._id
+        : booking.rentalRoomId;
+    const rental = await RentalRoom.findById(rentalId).select('hostId').lean();
+    if (rental && String(rental.hostId) === userId) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Cập nhật nhanh trạng thái đơn đặt phòng / lịch hẹn (Admin & Host)
+ * PATCH /api/bookings/:id/status
+ */
+export async function updateBookingStatus(req, res) {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn đặt phòng.' });
+    }
+
+    const allowed = await canManageBooking(req.user, booking);
+    if (!allowed) {
+      return res
+        .status(403)
+        .json({ success: false, message: 'Bạn không có quyền cập nhật đơn đặt phòng này.' });
+    }
+
+    const nextStatus = String(req.body.status || '').trim().toUpperCase();
+    if (!ALLOWED_BOOKING_STATUSES.includes(nextStatus)) {
+      return res.status(400).json({ success: false, message: 'Trạng thái đơn không hợp lệ.' });
+    }
+
+    booking.status = nextStatus;
+
+    if (nextStatus === 'CANCELLED' || nextStatus === 'REJECTED') {
+      const reason = String(req.body.cancelReason || req.body.reason || '').trim();
+      booking.cancelledAt = new Date();
+      booking.cancelledBy = String(req.user.role || 'ADMIN').toUpperCase();
+      if (reason) booking.cancelReason = reason;
+    }
+
+    if (req.body.note !== undefined) {
+      booking.note = String(req.body.note || '').trim();
+    }
+
+    await booking.save();
+
+    const populated = await Booking.findById(booking._id)
+      .populate({
+        path: 'accommodationId',
+        select: 'title category location pricing specs media hostId',
+        populate: { path: 'hostId', select: 'fullName phone email hostProfile' },
+      })
+      .populate('roomId', 'name roomCode roomType area bedType');
+
+    res.json({ success: true, data: populated || booking });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}
+
+/**
+ * Chỉnh sửa thông tin đơn đặt phòng / lịch hẹn hoặc hủy đơn (Admin & Host)
+ * PATCH /api/bookings/:id
+ */
+export async function updateBooking(req, res) {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn đặt phòng.' });
+    }
+
+    const allowed = await canManageBooking(req.user, booking);
+    if (!allowed) {
+      return res
+        .status(403)
+        .json({ success: false, message: 'Bạn không có quyền chỉnh sửa đơn đặt phòng này.' });
+    }
+
+    const {
+      status,
+      cancelReason,
+      note,
+      guestInfo,
+      hourlyBooking,
+      overnightOrDailyBooking,
+      viewingSchedule,
+    } = req.body;
+
+    if (status) {
+      const nextStatus = String(status).trim().toUpperCase();
+      if (!ALLOWED_BOOKING_STATUSES.includes(nextStatus)) {
+        return res.status(400).json({ success: false, message: 'Trạng thái đơn không hợp lệ.' });
+      }
+      booking.status = nextStatus;
+      if (nextStatus === 'CANCELLED' || nextStatus === 'REJECTED') {
+        booking.cancelledAt = new Date();
+        booking.cancelledBy = String(req.user.role || 'ADMIN').toUpperCase();
+        if (cancelReason !== undefined) {
+          booking.cancelReason = String(cancelReason || '').trim();
+        }
+      }
+    }
+
+    if (note !== undefined) {
+      booking.note = String(note || '').trim();
+    }
+
+    if (guestInfo && typeof guestInfo === 'object') {
+      booking.guestInfo = {
+        ...(booking.guestInfo?.toObject ? booking.guestInfo.toObject() : booking.guestInfo || {}),
+        ...(guestInfo.fullName !== undefined ? { fullName: String(guestInfo.fullName).trim() } : {}),
+        ...(guestInfo.phone !== undefined ? { phone: String(guestInfo.phone).trim() } : {}),
+        ...(guestInfo.email !== undefined ? { email: String(guestInfo.email).trim() } : {}),
+      };
+    }
+
+    if (booking.bookingType === 'VIEWING' && viewingSchedule && typeof viewingSchedule === 'object') {
+      booking.viewingSchedule = {
+        ...(booking.viewingSchedule?.toObject
+          ? booking.viewingSchedule.toObject()
+          : booking.viewingSchedule || {}),
+        ...(viewingSchedule.appointmentTime
+          ? { appointmentTime: new Date(viewingSchedule.appointmentTime) }
+          : {}),
+        ...(viewingSchedule.timeSlot !== undefined
+          ? { timeSlot: String(viewingSchedule.timeSlot).trim() }
+          : {}),
+        ...(viewingSchedule.note !== undefined ? { note: String(viewingSchedule.note).trim() } : {}),
+      };
+    }
+
+    if (booking.bookingType === 'STAY' && booking.stayBookingMode === 'HOURLY' && hourlyBooking) {
+      const curHourly = booking.hourlyBooking?.toObject
+        ? booking.hourlyBooking.toObject()
+        : booking.hourlyBooking || {};
+      const nextDuration =
+        hourlyBooking.durationHours !== undefined
+          ? Math.max(1, Number(hourlyBooking.durationHours))
+          : curHourly.durationHours || 2;
+      const baseHours = Math.max(1, Number(curHourly.baseHours || 2));
+      const basePrice = Math.max(0, Number(curHourly.basePrice || 0));
+      const extraHourPrice = Math.max(0, Number(curHourly.extraHourPrice || 0));
+      const roomQuantity = Math.max(
+        1,
+        Number(hourlyBooking.roomQuantity !== undefined ? hourlyBooking.roomQuantity : curHourly.roomQuantity || 1)
+      );
+      const extraHours = Math.max(0, nextDuration - baseHours);
+      const profitPercent = Number(booking.profitSummary?.profitPercent || 0);
+      const rawHostSubtotal = (basePrice + extraHours * extraHourPrice) * roomQuantity;
+      const {
+        baseAmount: hostSubtotal,
+        profitAmount: platformProfit,
+        customerPrice: customerTotal,
+      } = applyProfitMarkup(rawHostSubtotal, profitPercent);
+
+      booking.hourlyBooking = {
+        ...curHourly,
+        ...(hourlyBooking.bookingDate ? { bookingDate: new Date(hourlyBooking.bookingDate) } : {}),
+        ...(hourlyBooking.checkInTime !== undefined
+          ? { checkInTime: String(hourlyBooking.checkInTime).trim() }
+          : {}),
+        ...(hourlyBooking.checkOutTime !== undefined
+          ? { checkOutTime: String(hourlyBooking.checkOutTime).trim() }
+          : {}),
+        durationHours: nextDuration,
+        extraHours,
+        roomQuantity,
+        estimatedTotal: customerTotal,
+      };
+      booking.profitSummary = {
+        profitPercent,
+        hostSubtotal,
+        platformProfit,
+        customerTotal,
+      };
+    }
+
+    if (
+      booking.bookingType === 'STAY' &&
+      booking.stayBookingMode !== 'HOURLY' &&
+      overnightOrDailyBooking
+    ) {
+      const curStay = booking.overnightOrDailyBooking?.toObject
+        ? booking.overnightOrDailyBooking.toObject()
+        : booking.overnightOrDailyBooking || {};
+      const checkIn = overnightOrDailyBooking.checkInDate
+        ? new Date(overnightOrDailyBooking.checkInDate)
+        : new Date(curStay.checkInDate);
+      const checkOut = overnightOrDailyBooking.checkOutDate
+        ? new Date(overnightOrDailyBooking.checkOutDate)
+        : new Date(curStay.checkOutDate);
+
+      if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime()) || checkOut <= checkIn) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ngày trả phòng phải sau ngày nhận phòng.',
+        });
+      }
+
+      const roomQuantity = Math.max(
+        1,
+        Number(
+          overnightOrDailyBooking.roomQuantity !== undefined
+            ? overnightOrDailyBooking.roomQuantity
+            : curStay.roomQuantity || 1
+        )
+      );
+      const totalUnits = Math.max(1, Math.round((checkOut - checkIn) / (1000 * 60 * 60 * 24)));
+      const baseUnitPrice = Number(booking.selectedSelection?.baseUnitPrice || 0);
+      const profitPercent = Number(booking.profitSummary?.profitPercent || 0);
+      const rawHostSubtotal = totalUnits * roomQuantity * baseUnitPrice;
+      const {
+        baseAmount: hostSubtotal,
+        profitAmount: platformProfit,
+        customerPrice: customerTotal,
+      } = applyProfitMarkup(rawHostSubtotal, profitPercent);
+
+      booking.overnightOrDailyBooking = {
+        ...curStay,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        totalUnits,
+        roomQuantity,
+        estimatedTotal: customerTotal,
+      };
+      booking.profitSummary = {
+        profitPercent,
+        hostSubtotal,
+        platformProfit,
+        customerTotal,
+      };
+    }
+
+    await booking.save();
+
+    const populated = await Booking.findById(booking._id)
+      .populate({
+        path: 'accommodationId',
+        select: 'title category location pricing specs media hostId',
+        populate: { path: 'hostId', select: 'fullName phone email hostProfile' },
+      })
+      .populate('roomId', 'name roomCode roomType area bedType');
+
+    res.json({ success: true, data: populated || booking });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
