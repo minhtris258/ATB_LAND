@@ -35,6 +35,8 @@ import AccommodationDetailPage from '../pages/AccommodationDetailPage';
 import LegalPage from '../pages/LegalPage';
 import ProfilePage from '../pages/ProfilePage';
 import NotFound from '../pages/404';
+import BookingPage from '../pages/BookingPage';
+import BookingConfirmPage from '../pages/BookingConfirmPage';
 
 
 export default function AppRoutes() {
@@ -53,6 +55,8 @@ export default function AppRoutes() {
         <Route path="accommodation/:slug" element={<AccommodationDetailPage />} />
         <Route path="quy-che-phap-ly" element={<LegalPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="bookings" element={<BookingPage />} />
+        <Route path="/booking/confirm" element={<BookingConfirmPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
 

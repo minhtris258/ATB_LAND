@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronDown, ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Calendar as CalendarIcon,
+  Clock,
+  Users,
+  Maximize2,
+  BedDouble,
+  Eye,
+  CheckCircle2,
+  ClipboardList,
+} from 'lucide-react';
 import { api, API_BASE_URL, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import AmenityIcon from '../components/ui/AmenityIcon';
+import LocationMapCard from '../components/map/LocationMapCard';
 
 const CATEGORY_LABELS = {
   HOMESTAY: 'Homestay',
@@ -17,6 +30,18 @@ const BOOKING_MODE_LABELS = {
   DAILY: 'Theo ngày',
 };
 
+const ROOM_TYPE_CODE_LABELS = {
+  STANDARD: 'Tiêu chuẩn (Standard)',
+  SUPERIOR: 'Cao cấp (Superior)',
+  DELUXE: 'Sang trọng (Deluxe)',
+  EXECUTIVE: 'Hạng Executive',
+  SUITE: 'Phòng Suite',
+  FAMILY: 'Phòng Gia đình',
+  STUDIO: 'Căn hộ Studio',
+  BUNGALOW: 'Bungalow',
+  VILLA: 'Biệt thự / Villa',
+};
+
 const ALL_HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const MONTH_NAMES = [
@@ -24,6 +49,68 @@ const MONTH_NAMES = [
   'tháng 05', 'tháng 06', 'tháng 07', 'tháng 08',
   'tháng 09', 'tháng 10', 'tháng 11', 'tháng 12',
 ];
+
+function decodeUserFromToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => `%${`00${c.charCodeAt(0).toString(16)}`.slice(-2)}`)
+        .join('')
+    );
+    const decoded = JSON.parse(jsonPayload);
+    return decoded?.user || decoded?.data || decoded || null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredUserFromLocal() {
+  try {
+    const rawUser = localStorage.getItem('user');
+    if (!rawUser) return null;
+    const parsed = JSON.parse(rawUser);
+    return parsed?.user || parsed?.data || parsed || null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveCurrentGuestInfo(meRes = null, token = '') {
+  const storedUser = readStoredUserFromLocal();
+  const apiUser = meRes?.data?.user || meRes?.data || meRes?.user || null;
+  const tokenUser = decodeUserFromToken(token || getAuthToken());
+
+  const fullName = String(
+    storedUser?.fullName ||
+    storedUser?.name ||
+    apiUser?.fullName ||
+    apiUser?.name ||
+    tokenUser?.fullName ||
+    tokenUser?.name ||
+    ''
+  ).trim();
+
+  const phone = String(
+    storedUser?.phone ||
+    storedUser?.phoneNumber ||
+    apiUser?.phone ||
+    apiUser?.phoneNumber ||
+    tokenUser?.phone ||
+    tokenUser?.phoneNumber ||
+    ''
+  ).trim();
+
+  const email = String(
+    storedUser?.email || apiUser?.email || tokenUser?.email || ''
+  ).trim();
+
+  return { fullName, phone, email };
+}
 
 function resolveAmenityIconName(name = '', explicitIcon = '') {
   if (explicitIcon) return explicitIcon;
@@ -90,6 +177,12 @@ function parseLocalDate(dateStr) {
   return new Date(y || 1970, (m || 1) - 1, d || 1);
 }
 
+function addDaysToDateStr(dateStr, daysToAdd = 1) {
+  const base = parseLocalDate(dateStr);
+  base.setDate(base.getDate() + Number(daysToAdd || 1));
+  return toDateStr(base);
+}
+
 function getDateOffset(days) {
   const d = new Date();
   d.setDate(d.getDate() + days);
@@ -101,6 +194,32 @@ function formatShortViDate(dateStr) {
   const parts = String(dateStr).split('-');
   if (parts.length !== 3) return dateStr;
   return `${Number(parts[2])} thg ${Number(parts[1])}`;
+}
+
+/**
+ * Giờ check-in hợp lệ sớm nhất cho `dateStr`:
+ * - Nếu là ngày hôm nay: sau giờ hiện tại ít nhất 1 tiếng (vd: 8h... -> 9 -> "09:00").
+ * - Nếu là ngày tương lai: mở từ 00:00 (0).
+ * - Nếu là ngày quá khứ: trả về 24 (không cho chọn giờ nào).
+ */
+function getMinCheckInHourForDate(dateStr, now = new Date()) {
+  const todayStr = toDateStr(now);
+  if (!dateStr || dateStr < todayStr) return 24;
+  if (dateStr > todayStr) return 0;
+  return Math.min(23, now.getHours() + 1);
+}
+
+function getDefaultCheckInTimeForDate(dateStr, slots = ALL_HOURS, now = new Date()) {
+  const minHour = getMinCheckInHourForDate(dateStr, now);
+  if (minHour >= 24) return '';
+
+  const validSlots = (slots || []).filter((slot) => {
+    const h = Number(String(slot).split(':')[0]);
+    return !Number.isNaN(h) && h >= minHour;
+  });
+
+  if (validSlots.length === 0) return '';
+  return validSlots[0];
 }
 
 function buildMonthGrid(year, monthIndex) {
@@ -121,10 +240,43 @@ function buildMonthGrid(year, monthIndex) {
   return cells;
 }
 
-function extractPackages(rooms = [], accPricing = {}) {
-  const list = [];
-  for (const rt of rooms || []) {
+function resolveHourlyComboByHours(combos = [], targetHours = 2, currentCombo = null) {
+  if (!Array.isArray(combos) || combos.length === 0) return null;
+  const sorted = [...combos].sort((a, b) => Number(a.baseHours) - Number(b.baseHours));
+  const hrs = Math.max(1, Number(targetHours || 2));
+
+  const exact = sorted.find((c) => Number(c.baseHours) === hrs);
+  if (exact) return exact;
+
+  const higherOrEqual = sorted.find((c) => Number(c.baseHours) >= hrs);
+  if (higherOrEqual) return higherOrEqual;
+
+  if (currentCombo && hrs > Number(currentCombo.baseHours)) {
+    return sorted[sorted.length - 1];
+  }
+
+  return sorted[sorted.length - 1];
+}
+
+function buildRoomGroups(rooms = [], accPricing = {}) {
+  return (rooms || []).map((rt, rtIdx) => {
+    const roomTypeId = String(rt._id || rt.id || `room-type-${rtIdx}`);
+    const roomTypeName = rt.name || `Hạng phòng ${rtIdx + 1}`;
+    const roomTypeCode = String(rt.roomType || 'STANDARD').toUpperCase();
+    const roomAmenities = normalizeAmenities(rt.amenityIds || [], []);
+    const packages = [];
+    const units = [];
+
     for (const unit of rt.roomUnits || []) {
+      const unitId = String(unit._id || unit.id || `${roomTypeId}-unit-${units.length}`);
+      units.push({
+        id: unitId,
+        roomNumber: unit.roomNumber || '',
+        floor: unit.floor ?? '',
+        viewType: unit.viewType || rt.viewType || '',
+        status: unit.status || 'AVAILABLE',
+      });
+
       for (const pkg of unit.ratePackages || []) {
         if (pkg.isActive === false) continue;
         const mode = String(pkg.bookingMode || 'OVERNIGHT').toUpperCase();
@@ -132,11 +284,11 @@ function extractPackages(rooms = [], accPricing = {}) {
         const baseHours = Number(pkg.baseHours || pkg.minHours || 2);
         const extraHourPrice = Number(pkg.customerExtraHourPrice ?? pkg.extraHourPrice ?? 0);
 
-        list.push({
-          id: String(pkg._id || pkg.id || `${rt._id}-${unit._id}-${pkg.name}`),
-          roomTypeId: String(rt._id || rt.id || ''),
-          roomTypeName: rt.name || 'Hạng phòng',
-          roomTypeCode: rt.roomType || 'STANDARD',
+        packages.push({
+          id: String(pkg._id || pkg.id || `${roomTypeId}-${unitId}-${pkg.name}-${packages.length}`),
+          roomTypeId,
+          roomTypeName,
+          roomTypeCode,
           area: Number(rt.area || 30),
           maxAdults: Number(rt.maxAdults || 2),
           maxChildren: Number(rt.maxChildren || 0),
@@ -144,7 +296,7 @@ function extractPackages(rooms = [], accPricing = {}) {
           viewType: unit.viewType || rt.viewType || '',
           roomNumber: unit.roomNumber || '',
           floor: unit.floor ?? '',
-          roomUnitId: String(unit._id || ''),
+          roomUnitId: unitId,
           name: pkg.name || BOOKING_MODE_LABELS[mode] || 'Gói phòng',
           bookingMode: mode,
           baseHours,
@@ -161,13 +313,48 @@ function extractPackages(rooms = [], accPricing = {}) {
         });
       }
     }
-  }
-  return list;
+
+    const hourlyPackages = packages
+      .filter((p) => p.bookingMode === 'HOURLY')
+      .sort((a, b) => a.baseHours - b.baseHours);
+    const overnightPackages = packages.filter((p) => p.bookingMode === 'OVERNIGHT');
+    const dailyPackages = packages.filter((p) => p.bookingMode === 'DAILY');
+
+    const positivePrices = packages.map((p) => p.basePrice).filter((n) => n > 0);
+    const minPrice = positivePrices.length > 0 ? Math.min(...positivePrices) : 0;
+
+    const roomImages = Array.isArray(rt.images)
+      ? rt.images.map((img) => (typeof img === 'string' ? img : img?.url)).filter(Boolean)
+      : [];
+
+    return {
+      id: roomTypeId,
+      name: roomTypeName,
+      roomTypeCode,
+      roomTypeCodeLabel: ROOM_TYPE_CODE_LABELS[roomTypeCode] || roomTypeCode,
+      description: rt.description || '',
+      area: Number(rt.area || 30),
+      maxAdults: Number(rt.maxAdults || 2),
+      maxChildren: Number(rt.maxChildren || 0),
+      bedType: rt.bedType || '',
+      viewType: rt.viewType || units.find((u) => u.viewType)?.viewType || '',
+      amenities: roomAmenities,
+      images: roomImages,
+      units,
+      packages,
+      hourlyPackages,
+      overnightPackages,
+      dailyPackages,
+      minPrice,
+    };
+  });
 }
 
 function normalizeAccommodation(raw) {
   const accPricing = raw.pricing || {};
-  const packages = extractPackages(raw.rooms || [], accPricing);
+  const roomGroups = buildRoomGroups(raw.rooms || [], accPricing);
+  const packages = roomGroups.flatMap((rg) => rg.packages);
+
   const hourlyPackages = packages
     .filter((p) => p.bookingMode === 'HOURLY')
     .sort((a, b) => a.baseHours - b.baseHours);
@@ -186,15 +373,15 @@ function normalizeAccommodation(raw) {
   const gallery =
     Array.isArray(raw.media) && raw.media.length > 0
       ? raw.media.map((m, idx) => ({
-          label: m.caption || `${raw.title} (${idx + 1})`,
-          url: m.url,
-        }))
+        label: m.caption || `${raw.title} (${idx + 1})`,
+        url: m.url,
+      }))
       : [
-          {
-            label: raw.title || 'Không gian lưu trú',
-            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-          },
-        ];
+        {
+          label: raw.title || 'Không gian lưu trú',
+          url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+        },
+      ];
 
   const hostObj = typeof raw.hostId === 'object' ? raw.hostId : null;
   const hostDisplayName = hostObj
@@ -202,6 +389,18 @@ function normalizeAccommodation(raw) {
     : 'Đối tác Host ATB LAND (Xác thực chính chủ)';
 
   const cat = String(raw.category || 'HOTEL').toUpperCase();
+
+  const coords = Array.isArray(raw.location?.coordinates)
+    ? raw.location.coordinates
+    : Array.isArray(raw.location?.geo?.coordinates)
+      ? raw.location.geo.coordinates
+      : null;
+  const longitude = coords
+    ? Number(coords[0])
+    : (raw.location?.lng ?? raw.location?.longitude ?? null);
+  const latitude = coords
+    ? Number(coords[1])
+    : (raw.location?.lat ?? raw.location?.latitude ?? null);
 
   return {
     id: String(raw._id),
@@ -219,8 +418,11 @@ function normalizeAccommodation(raw) {
     ]
       .filter(Boolean)
       .join(', '),
+    latitude,
+    longitude,
     price: minNightly,
     hasHourlyPackage: hourlyPackages.length > 0,
+    roomGroups,
     hourlyPackages,
     overnightPackages,
     dailyPackages,
@@ -249,16 +451,26 @@ export default function AccommodationDetailPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [selectedRoomTypeId, setSelectedRoomTypeId] = useState('');
   const [selectedPackageId, setSelectedPackageId] = useState('');
   const [rentalMode, setRentalMode] = useState('HOURLY');
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const initialDate = getDateOffset(0);
+  const initialMinHour = getMinCheckInHourForDate(initialDate);
+  const initialCheckIn =
+    getDefaultCheckInTimeForDate(initialDate) ||
+    (initialMinHour < 24 ? `${String(initialMinHour).padStart(2, '0')}:00` : '');
   const [checkInDate, setCheckInDate] = useState(initialDate);
   const [checkOutDate, setCheckOutDate] = useState(initialDate);
-  const [checkInTime, setCheckInTime] = useState('14:00');
-  const [checkOutTime, setCheckOutTime] = useState('16:00');
+  const [checkInTime, setCheckInTime] = useState(initialCheckIn);
+  const [checkOutTime, setCheckOutTime] = useState(() => {
+    const startH = Number(initialCheckIn.split(':')[0] || 9);
+    return `${String(Math.min(23, startH + 2)).padStart(2, '0')}:00`;
+  });
   const [hours, setHours] = useState(2);
+
+  const [guestInfo, setGuestInfo] = useState(() => resolveCurrentGuestInfo());
 
   const baseMonth = useMemo(() => {
     const d = parseLocalDate(initialDate);
@@ -273,10 +485,8 @@ export default function AccommodationDetailPage() {
   }, [leftYear, leftMonth]);
 
   const [submittingBooking, setSubmittingBooking] = useState(false);
-  const [availableSlots, setAvailableSlots] = useState([
-    '12:00', '13:00', '14:00', '15:00', '16:00', '17:00',
-    '18:00', '19:00', '20:00', '21:00', '22:00', '23:00',
-  ]);
+  const [lastBookingCode, setLastBookingCode] = useState('');
+  const [availableSlots, setAvailableSlots] = useState(ALL_HOURS);
   const [blockedByDaily, setBlockedByDaily] = useState(false);
   const [serverHourlyCombos, setServerHourlyCombos] = useState([]);
 
@@ -284,7 +494,12 @@ export default function AccommodationDetailPage() {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [toasts, setToasts] = useState([]);
 
-  // Luôn đưa khung nhìn về đầu trang khi mở hoặc chuyển sang cơ sở khác
+  const todayStr = getDateOffset(0);
+  const minCheckInHour = useMemo(
+    () => getMinCheckInHourForDate(checkInDate),
+    [checkInDate]
+  );
+
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
@@ -332,21 +547,33 @@ export default function AccommodationDetailPage() {
         setOtherStays(rawAccs.map(normalizeAccommodation));
         setPhotoIndex(0);
         setPickerOpen(false);
+        setLastBookingCode('');
         window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 
         if (normalized) {
-          const pkgs = normalized.packages || [];
+          const firstGroup = normalized.roomGroups?.[0] || null;
+          const pkgs = firstGroup?.packages?.length ? firstGroup.packages : normalized.packages || [];
           const defaultPkg =
             pkgs.find((p) => p.bookingMode === 'HOURLY') ||
             pkgs.find((p) => p.isDefault) ||
             pkgs[0] ||
             null;
+          setSelectedRoomTypeId(firstGroup?.id || defaultPkg?.roomTypeId || '');
           setSelectedPackageId(defaultPkg?.id || '');
           setRentalMode(defaultPkg?.bookingMode || 'OVERNIGHT');
           const hrs = Number(defaultPkg?.baseHours || 2);
           setHours(hrs);
-          setCheckInTime('14:00');
-          setCheckOutTime(`${String(Math.min(23, 14 + hrs)).padStart(2, '0')}:00`);
+
+          const startDate = getDateOffset(0);
+          const startMinHour = getMinCheckInHourForDate(startDate);
+          setCheckInDate(startDate);
+          setCheckOutDate(startDate);
+          const nextIn =
+            getDefaultCheckInTimeForDate(startDate) ||
+            (startMinHour < 24 ? `${String(startMinHour).padStart(2, '0')}:00` : '');
+          setCheckInTime(nextIn);
+          const startH = Number((nextIn || '09:00').split(':')[0]);
+          setCheckOutTime(`${String(Math.min(23, startH + hrs)).padStart(2, '0')}:00`)
         }
 
         const serverSaved =
@@ -358,6 +585,13 @@ export default function AccommodationDetailPage() {
             )
           );
         }
+
+        const resolvedGuest = resolveCurrentGuestInfo(meRes, token);
+        setGuestInfo((prev) => ({
+          fullName: resolvedGuest.fullName || prev.fullName,
+          phone: resolvedGuest.phone || prev.phone,
+          email: resolvedGuest.email || prev.email,
+        }));
       } catch (err) {
         if (!cancelled) setErrorMsg(err.message || 'Không thể tải chi tiết cơ sở lưu trú.');
       } finally {
@@ -371,33 +605,97 @@ export default function AccommodationDetailPage() {
     };
   }, [slug]);
 
+  const activeRoomGroup = useMemo(() => {
+    if (!activeItem?.roomGroups?.length) return null;
+    return (
+      activeItem.roomGroups.find((rg) => rg.id === selectedRoomTypeId) ||
+      activeItem.roomGroups[0]
+    );
+  }, [activeItem, selectedRoomTypeId]);
+
   const selectedPackage = useMemo(() => {
-    if (!activeItem?.packages?.length) return null;
-    return activeItem.packages.find((p) => p.id === selectedPackageId) || activeItem.packages[0];
-  }, [activeItem, selectedPackageId]);
+    const scopePackages = activeRoomGroup?.packages?.length
+      ? activeRoomGroup.packages
+      : activeItem?.packages || [];
+    if (!scopePackages.length) return null;
+    return scopePackages.find((p) => p.id === selectedPackageId) || scopePackages[0];
+  }, [activeRoomGroup, activeItem, selectedPackageId]);
 
   const isMultiDay = useMemo(
-    () => Boolean(checkInDate && checkOutDate && checkOutDate > checkInDate),
-    [checkInDate, checkOutDate]
+    () =>
+      rentalMode === 'DAILY' ||
+      Boolean(checkInDate && checkOutDate && checkOutDate > checkInDate),
+    [rentalMode, checkInDate, checkOutDate]
   );
 
-  useEffect(() => {
-    if (!activeItem) return;
-    if (isMultiDay) {
-      setRentalMode('DAILY');
-      const dailyPkg = (activeItem.dailyPackages || [])[0];
-      if (dailyPkg) setSelectedPackageId(dailyPkg.id);
-    } else if (rentalMode === 'DAILY') {
-      const nextPkg =
-        (activeItem.hourlyPackages || [])[0] ||
-        (activeItem.overnightPackages || [])[0] ||
-        (activeItem.packages || [])[0];
-      if (nextPkg) {
-        setSelectedPackageId(nextPkg.id);
-        setRentalMode(nextPkg.bookingMode || 'OVERNIGHT');
+  function handleSelectRoomGroup(roomGroup) {
+    if (!roomGroup) return;
+    setSelectedRoomTypeId(roomGroup.id);
+
+    const groupPkgs = roomGroup.packages || [];
+    const sameModePkg = groupPkgs.find((p) => p.bookingMode === rentalMode);
+    const nextPkg =
+      sameModePkg ||
+      groupPkgs.find((p) => p.bookingMode === 'HOURLY') ||
+      groupPkgs.find((p) => p.isDefault) ||
+      groupPkgs[0] ||
+      null;
+
+    if (nextPkg) {
+      setSelectedPackageId(nextPkg.id);
+      setRentalMode(nextPkg.bookingMode);
+      if (nextPkg.bookingMode === 'DAILY') {
+        const minD = Math.max(1, Number(nextPkg.minDays || 1));
+        const safeIn = checkInDate || getDateOffset(0);
+        if (!checkOutDate || checkOutDate <= safeIn) {
+          setCheckOutDate(addDaysToDateStr(safeIn, minD));
+        }
+      } else if (nextPkg.bookingMode === 'HOURLY') {
+        const hrs = Number(nextPkg.baseHours || 2);
+        setHours(hrs);
+        const minH = getMinCheckInHourForDate(checkInDate);
+        const curH = Number((checkInTime || '09:00').split(':')[0]);
+        const validInH = Math.max(minH, curH);
+        const nextIn = `${String(Math.min(23, validInH)).padStart(2, '0')}:00`;
+        setCheckInTime(nextIn);
+        setCheckOutTime(`${String(Math.min(23, validInH + hrs)).padStart(2, '0')}:00`);
+      } else if (nextPkg.bookingMode === 'OVERNIGHT') {
+        setCheckInTime(nextPkg.overnightStartTime || activeItem?.overnightCheckInTime || '19:00');
+        setCheckOutTime(nextPkg.overnightEndTime || activeItem?.overnightCheckOutTime || '12:00');
       }
     }
-  }, [isMultiDay, activeItem, rentalMode]);
+  }
+
+  function handleSelectPackageFromGroup(roomGroup, pkg) {
+    setSelectedRoomTypeId(roomGroup.id);
+    setSelectedPackageId(pkg.id);
+    setRentalMode(pkg.bookingMode);
+
+    if (pkg.bookingMode === 'DAILY') {
+      const minD = Math.max(1, Number(pkg.minDays || 1));
+      const safeIn = checkInDate || getDateOffset(0);
+      setCheckInDate(safeIn);
+      setCheckOutDate(addDaysToDateStr(safeIn, minD));
+    } else if (pkg.bookingMode === 'HOURLY') {
+      if (checkOutDate && checkInDate && checkOutDate > checkInDate) {
+        setCheckOutDate(checkInDate);
+      }
+      const hrs = Number(pkg.baseHours || 2);
+      setHours(hrs);
+      const minH = getMinCheckInHourForDate(checkInDate);
+      const curH = Number((checkInTime || '09:00').split(':')[0]);
+      const validInH = Math.max(minH, curH);
+      const nextIn = `${String(Math.min(23, validInH)).padStart(2, '0')}:00`;
+      setCheckInTime(nextIn);
+      setCheckOutTime(`${String(Math.min(23, validInH + hrs)).padStart(2, '0')}:00`);
+    } else if (pkg.bookingMode === 'OVERNIGHT') {
+      if (checkOutDate && checkInDate && checkOutDate > checkInDate) {
+        setCheckOutDate(checkInDate);
+      }
+      setCheckInTime(pkg.overnightStartTime || activeItem?.overnightCheckInTime || '19:00');
+      setCheckOutTime(pkg.overnightEndTime || activeItem?.overnightCheckOutTime || '12:00');
+    }
+  }
 
   useEffect(() => {
     if (!activeItem) return;
@@ -405,11 +703,16 @@ export default function AccommodationDetailPage() {
 
     async function fetchAvailability() {
       try {
+        const effectiveOut =
+          rentalMode === 'DAILY' && (!checkOutDate || checkOutDate <= checkInDate)
+            ? addDaysToDateStr(checkInDate, 1)
+            : checkOutDate;
+
         const params = new URLSearchParams({
           accommodationId: activeItem.id,
           ...(selectedPackage?.roomUnitId ? { roomUnitId: selectedPackage.roomUnitId } : {}),
           date: checkInDate,
-          ...(isMultiDay ? { checkOutDate } : {}),
+          ...(effectiveOut && effectiveOut > checkInDate ? { checkOutDate: effectiveOut } : {}),
           hours: String(hours || 2),
         });
         const res = await fetch(`${API_BASE_URL}/bookings/hourly-availability?${params.toString()}`);
@@ -417,21 +720,36 @@ export default function AccommodationDetailPage() {
         if (cancelled || !json?.success || !json?.data) return;
 
         const isDaily = Boolean(json.data.blockedByDaily);
-        const slots = Array.isArray(json.data.availableSlots) ? json.data.availableSlots : [];
+        const rawSlots = Array.isArray(json.data.availableSlots)
+          ? json.data.availableSlots
+          : ALL_HOURS;
+        const minH = getMinCheckInHourForDate(checkInDate);
+        const filteredSlots = rawSlots.filter((slot) => {
+          const h = Number(String(slot).split(':')[0]);
+          return !Number.isNaN(h) && h >= minH;
+        });
         const hCombos = Array.isArray(json.data.hourlyCombos) ? json.data.hourlyCombos : [];
 
         setBlockedByDaily(isDaily);
-        setAvailableSlots(slots);
+        setAvailableSlots(filteredSlots);
         setServerHourlyCombos(hCombos);
 
-        if (!isDaily && !isMultiDay && slots.length > 0 && !slots.includes(checkInTime)) {
-          const nextIn = slots.includes('14:00') ? '14:00' : slots[0];
+        if (!isDaily && !isMultiDay && filteredSlots.length > 0 && !filteredSlots.includes(checkInTime)) {
+          const nextIn = getDefaultCheckInTimeForDate(checkInDate, filteredSlots) || filteredSlots[0];
           setCheckInTime(nextIn);
           const endH = Math.min(23, Number(nextIn.split(':')[0]) + Number(hours || 2));
           setCheckOutTime(`${String(endH).padStart(2, '0')}:00`);
         }
       } catch {
-        // Giữ trạng thái hiện tại
+        const minH = getMinCheckInHourForDate(checkInDate);
+        const fallbackSlots = ALL_HOURS.filter((slot) => Number(slot.split(':')[0]) >= minH);
+        setAvailableSlots(fallbackSlots);
+        if (!isMultiDay && fallbackSlots.length > 0 && !fallbackSlots.includes(checkInTime)) {
+          const nextIn = fallbackSlots[0];
+          setCheckInTime(nextIn);
+          const endH = Math.min(23, Number(nextIn.split(':')[0]) + Number(hours || 2));
+          setCheckOutTime(`${String(endH).padStart(2, '0')}:00`);
+        }
       }
     }
 
@@ -439,46 +757,63 @@ export default function AccommodationDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeItem?.id, selectedPackage?.roomUnitId, checkInDate, checkOutDate, isMultiDay, hours]);
+  }, [activeItem?.id, selectedPackage?.roomUnitId, checkInDate, checkOutDate, isMultiDay, rentalMode, hours]);
 
   const hourlyComboOptions = useMemo(() => {
     if (!activeItem) return [];
+    const roomHourly = activeRoomGroup?.hourlyPackages || [];
+    if (roomHourly.length > 0) {
+      return roomHourly.map((p) => ({
+        id: p.id,
+        name: p.name,
+        baseHours: Number(p.baseHours || 2),
+        basePrice: Number(p.basePrice || 0),
+        extraHourPrice: Number(p.extraHourPrice || 0),
+      }));
+    }
+
     const list =
       serverHourlyCombos.length > 0
         ? serverHourlyCombos.map((c) => ({
-            id: c.packageId,
-            name: c.name,
-            baseHours: Number(c.baseHours || 2),
-            basePrice: Number(c.customerPrice || 0),
-            extraHourPrice: Number(c.extraHourPrice || 0),
-          }))
+          id: c.packageId,
+          name: c.name,
+          baseHours: Number(c.baseHours || 2),
+          basePrice: Number(c.customerPrice || 0),
+          extraHourPrice: Number(c.extraHourPrice || 0),
+        }))
         : (activeItem.hourlyPackages || []).map((p) => ({
-            id: p.id,
-            name: p.name,
-            baseHours: Number(p.baseHours || 2),
-            basePrice: Number(p.basePrice || 0),
-            extraHourPrice: Number(p.extraHourPrice || 0),
-          }));
+          id: p.id,
+          name: p.name,
+          baseHours: Number(p.baseHours || 2),
+          basePrice: Number(p.basePrice || 0),
+          extraHourPrice: Number(p.extraHourPrice || 0),
+        }));
     return list.sort((a, b) => a.baseHours - b.baseHours);
-  }, [activeItem, serverHourlyCombos]);
+  }, [activeItem, activeRoomGroup, serverHourlyCombos]);
 
   const matchedHourlyCombo = useMemo(() => {
     if (!hourlyComboOptions.length) return null;
-    return (
-      hourlyComboOptions.find((c) => c.id === selectedPackage?.id) ||
-      hourlyComboOptions.find((c) => c.baseHours === Number(hours)) ||
-      hourlyComboOptions[0]
-    );
+    const currentPkg = hourlyComboOptions.find((c) => c.id === selectedPackage?.id) || null;
+    return resolveHourlyComboByHours(hourlyComboOptions, hours, currentPkg);
   }, [hourlyComboOptions, selectedPackage?.id, hours]);
 
   function handleSelectCheckInHour(slot) {
-    if (blockedByDaily || isMultiDay || !availableSlots.includes(slot)) return;
+    const slotH = Number(slot.split(':')[0]);
+    if (blockedByDaily || isMultiDay || slotH < minCheckInHour || !availableSlots.includes(slot)) {
+      return;
+    }
     setCheckInTime(slot);
-    const startH = Number(slot.split(':')[0]);
     const comboHrs = Number(matchedHourlyCombo?.baseHours || hours || 2);
-    const endH = Math.min(23, startH + comboHrs);
+    const endH = Math.min(23, slotH + comboHrs);
+    const actualHrs = Math.max(1, endH - slotH);
+
     setCheckOutTime(`${String(endH).padStart(2, '0')}:00`);
-    setHours(Math.max(comboHrs, endH - startH));
+    setHours(actualHrs);
+
+    const nextCombo = resolveHourlyComboByHours(hourlyComboOptions, actualHrs, matchedHourlyCombo);
+    if (nextCombo) {
+      setSelectedPackageId(nextCombo.id);
+    }
 
     if (slot === (activeItem?.overnightCheckInTime || '19:00')) {
       setRentalMode('OVERNIGHT');
@@ -491,41 +826,110 @@ export default function AccommodationDetailPage() {
     if (blockedByDaily || isMultiDay) return;
     const inH = Number(checkInTime.split(':')[0]);
     const outH = Number(slot.split(':')[0]);
-    if (outH <= inH) return;
+    if (outH <= inH || outH <= minCheckInHour) return;
+
+    const nextHours = outH - inH;
     setCheckOutTime(slot);
-    setHours(outH - inH);
+    setHours(nextHours);
     setRentalMode('HOURLY');
+
+    const nextCombo = resolveHourlyComboByHours(hourlyComboOptions, nextHours, matchedHourlyCombo);
+    if (nextCombo) {
+      setSelectedPackageId(nextCombo.id);
+    }
   }
 
   function handleSelectComboQuick(combo) {
     setSelectedPackageId(combo.id);
     setRentalMode('HOURLY');
+    setCheckOutDate(checkInDate);
     setHours(combo.baseHours);
-    const inH = Number((checkInTime || '14:00').split(':')[0]);
-    const outH = Math.min(23, inH + combo.baseHours);
+    const minH = getMinCheckInHourForDate(checkInDate);
+    const inH = Math.max(minH, Number((checkInTime || '09:00').split(':')[0]));
+    const safeInH = Math.min(23, inH);
+    const nextIn = `${String(safeInH).padStart(2, '0')}:00`;
+    setCheckInTime(nextIn);
+    const outH = Math.min(23, safeInH + combo.baseHours);
     setCheckOutTime(`${String(outH).padStart(2, '0')}:00`);
   }
 
   function handleSelectOvernightQuick() {
-    const nightPkg = (activeItem?.overnightPackages || [])[0];
+    const scopeOvernight = activeRoomGroup?.overnightPackages?.length
+      ? activeRoomGroup.overnightPackages
+      : activeItem?.overnightPackages || [];
+    const nightPkg = scopeOvernight[0];
     if (nightPkg) setSelectedPackageId(nightPkg.id);
     setRentalMode('OVERNIGHT');
+    setCheckOutDate(checkInDate);
     setCheckInTime(nightPkg?.overnightStartTime || activeItem?.overnightCheckInTime || '19:00');
     setCheckOutTime(nightPkg?.overnightEndTime || activeItem?.overnightCheckOutTime || '12:00');
   }
 
+  function handleSelectDailyQuick() {
+    const scopeDaily = activeRoomGroup?.dailyPackages?.length
+      ? activeRoomGroup.dailyPackages
+      : activeItem?.dailyPackages || [];
+    const dailyPkg = scopeDaily[0];
+    if (dailyPkg) setSelectedPackageId(dailyPkg.id);
+    setRentalMode('DAILY');
+    const minD = Math.max(1, Number(dailyPkg?.minDays || 1));
+    const safeIn = checkInDate || getDateOffset(0);
+    setCheckInDate(safeIn);
+    if (!checkOutDate || checkOutDate <= safeIn) {
+      setCheckOutDate(addDaysToDateStr(safeIn, minD));
+    }
+  }
+
   function handleSelectCalendarDate(dateStr) {
-    if (!dateStr) return;
-    if (!checkInDate || (checkOutDate && checkOutDate > checkInDate)) {
+    if (!dateStr || dateStr < todayStr) return;
+    const startAnchor = checkInDate || getDateOffset(0);
+
+    const applyValidCheckInForDate = (targetDate) => {
+      const nextMinH = getMinCheckInHourForDate(targetDate);
+      const curH = Number((checkInTime || '09:00').split(':')[0]);
+      const validInH = Math.min(23, Math.max(nextMinH, curH));
+      const nextIn = `${String(validInH).padStart(2, '0')}:00`;
+      setCheckInTime(nextIn);
+      setCheckOutTime(`${String(Math.min(23, validInH + Number(hours || 2))).padStart(2, '0')}:00`);
+    };
+
+    if (!checkInDate) {
       setCheckInDate(dateStr);
       setCheckOutDate(dateStr);
+      applyValidCheckInForDate(dateStr);
       return;
     }
-    if (dateStr < checkInDate) {
+
+    if (checkOutDate && checkOutDate > checkInDate) {
+      if (dateStr > checkInDate) {
+        setCheckOutDate(dateStr);
+        setRentalMode('DAILY');
+      } else {
+        setCheckInDate(dateStr);
+        setCheckOutDate(dateStr);
+        setRentalMode('HOURLY');
+        applyValidCheckInForDate(dateStr);
+      }
+      return;
+    }
+
+    if (dateStr < startAnchor) {
       setCheckInDate(dateStr);
       setCheckOutDate(dateStr);
+      setRentalMode('HOURLY');
+      applyValidCheckInForDate(dateStr);
+    } else if (dateStr > startAnchor) {
+      setCheckOutDate(dateStr);
+      setRentalMode('DAILY');
+      const scopeDaily = activeRoomGroup?.dailyPackages?.length
+        ? activeRoomGroup.dailyPackages
+        : activeItem?.dailyPackages || [];
+      if (scopeDaily[0] && selectedPackage?.bookingMode !== 'DAILY') {
+        setSelectedPackageId(scopeDaily[0].id);
+      }
     } else {
       setCheckOutDate(dateStr);
+      applyValidCheckInForDate(dateStr);
     }
   }
 
@@ -536,44 +940,57 @@ export default function AccommodationDetailPage() {
   }
 
   const estimateInfo = useMemo(() => {
-    if (!activeItem) return { label: '', totalText: '', modeLabel: '' };
+    if (!activeItem) return { label: '', totalText: '', modeLabel: '', roomLabel: '' };
+    const roomName = activeRoomGroup?.name || selectedPackage?.roomTypeName || '';
 
-    if (isMultiDay || rentalMode === 'DAILY') {
+    if (rentalMode === 'DAILY' || (checkInDate && checkOutDate && checkOutDate > checkInDate)) {
+      const effectiveOut =
+        checkOutDate && checkOutDate > checkInDate
+          ? checkOutDate
+          : addDaysToDateStr(checkInDate, 1);
       const days = Math.max(
         1,
-        Math.round((parseLocalDate(checkOutDate) - parseLocalDate(checkInDate)) / (1000 * 60 * 60 * 24))
+        Math.round((parseLocalDate(effectiveOut) - parseLocalDate(checkInDate)) / (1000 * 60 * 60 * 24))
       );
+      const scopeDaily = activeRoomGroup?.dailyPackages?.length
+        ? activeRoomGroup.dailyPackages
+        : activeItem.dailyPackages || [];
       const dailyPkg =
         (selectedPackage?.bookingMode === 'DAILY' ? selectedPackage : null) ||
-        (activeItem.dailyPackages || [])[0] ||
+        scopeDaily[0] ||
         selectedPackage;
-      const dayRate = Number(dailyPkg?.basePrice || activeItem.price || 0);
+      const dayRate = Number(dailyPkg?.basePrice || activeRoomGroup?.minPrice || activeItem.price || 0);
       return {
-        modeLabel: `${dailyPkg?.name || 'Combo ngày'} (${days} ngày)`,
-        label: `${dailyPkg?.name || 'Combo ngày'} (${formatVND(dayRate)} × ${days} ngày):`,
+        roomLabel: roomName,
+        modeLabel: `${dailyPkg?.name || 'Theo ngày'} (${days} ngày)`,
+        label: `${dailyPkg?.name || 'Theo ngày'} (${formatVND(dayRate)} × ${days} ngày):`,
         totalText: formatVND(dayRate * days),
       };
     }
 
     if (rentalMode === 'OVERNIGHT') {
+      const scopeOvernight = activeRoomGroup?.overnightPackages?.length
+        ? activeRoomGroup.overnightPackages
+        : activeItem.overnightPackages || [];
       const nightPkg =
         (selectedPackage?.bookingMode === 'OVERNIGHT' ? selectedPackage : null) ||
-        (activeItem.overnightPackages || [])[0] ||
+        scopeOvernight[0] ||
         selectedPackage;
-      const nightRate = Number(nightPkg?.basePrice || activeItem.price || 0);
+      const nightRate = Number(nightPkg?.basePrice || activeRoomGroup?.minPrice || activeItem.price || 0);
       const sT = nightPkg?.overnightStartTime || activeItem.overnightCheckInTime || '19:00';
       const eT = nightPkg?.overnightEndTime || activeItem.overnightCheckOutTime || '12:00';
       return {
-        modeLabel: `${nightPkg?.name || 'Combo qua đêm'} (${sT} → ${eT})`,
-        label: `Combo qua đêm (${sT} → ${eT} hôm sau):`,
+        roomLabel: roomName,
+        modeLabel: `${nightPkg?.name || 'Qua đêm'} (${sT} → ${eT})`,
+        label: `Qua đêm (${sT} → ${eT} hôm sau):`,
         totalText: formatVND(nightRate),
       };
     }
 
     const combo = matchedHourlyCombo || {
-      name: `Combo ${hours} giờ`,
+      name: `Gói ${hours} giờ`,
       baseHours: 2,
-      basePrice: Number(selectedPackage?.basePrice || activeItem.price || 0),
+      basePrice: Number(selectedPackage?.basePrice || activeRoomGroup?.minPrice || activeItem.price || 0),
       extraHourPrice: Number(selectedPackage?.extraHourPrice || 0),
     };
     const safeHrs = Math.max(1, Number(hours || combo.baseHours || 2));
@@ -581,6 +998,7 @@ export default function AccommodationDetailPage() {
     const total = combo.basePrice + extraHrs * combo.extraHourPrice;
 
     return {
+      roomLabel: roomName,
       modeLabel: `${combo.name} (${safeHrs}h)`,
       label:
         extraHrs > 0
@@ -590,7 +1008,7 @@ export default function AccommodationDetailPage() {
     };
   }, [
     activeItem,
-    isMultiDay,
+    activeRoomGroup,
     rentalMode,
     checkInDate,
     checkOutDate,
@@ -635,52 +1053,87 @@ export default function AccommodationDetailPage() {
       return;
     }
 
+    const latestGuest = resolveCurrentGuestInfo(null, token);
+    const cleanName = String(guestInfo.fullName || latestGuest.fullName || '').trim();
+    const cleanPhone = String(guestInfo.phone || latestGuest.phone || '').trim();
+    const cleanEmail = String(guestInfo.email || latestGuest.email || '').trim();
+
+    if (!cleanName || !cleanPhone) {
+      showToast('Tài khoản đăng nhập chưa có họ tên hoặc số điện thoại.', true);
+      return;
+    }
+
+    const guestPayload = {
+      fullName: cleanName,
+      phone: cleanPhone,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
+    };
+
     setSubmittingBooking(true);
     try {
+      const targetRoomId = activeRoomGroup?.id || selectedPackage?.roomTypeId;
       let payload;
-      if (isMultiDay || rentalMode === 'DAILY') {
+
+      if (rentalMode === 'DAILY' || (checkOutDate && checkOutDate > checkInDate)) {
+        const scopeDaily = activeRoomGroup?.dailyPackages?.length
+          ? activeRoomGroup.dailyPackages
+          : activeItem.dailyPackages || [];
         const dailyPkg =
           (selectedPackage?.bookingMode === 'DAILY' ? selectedPackage : null) ||
-          (activeItem.dailyPackages || [])[0] ||
+          scopeDaily[0] ||
           selectedPackage;
+        const effectiveOut =
+          checkOutDate && checkOutDate > checkInDate
+            ? checkOutDate
+            : addDaysToDateStr(checkInDate, Math.max(1, Number(dailyPkg?.minDays || 1)));
+
         payload = {
           bookingType: 'STAY',
           stayBookingMode: 'DAILY',
           accommodationId: activeItem.id,
-          roomId: dailyPkg?.roomTypeId || selectedPackage?.roomTypeId,
+          roomId: dailyPkg?.roomTypeId || targetRoomId,
           roomUnitId: dailyPkg?.roomUnitId || selectedPackage?.roomUnitId,
           ratePackageId: dailyPkg?.id,
+          guestInfo: guestPayload,
           overnightOrDailyBooking: {
             stayMode: 'DAILY',
             checkInDate,
-            checkOutDate,
+            checkOutDate: effectiveOut,
             roomQuantity: 1,
           },
         };
       } else if (rentalMode === 'OVERNIGHT') {
+        const scopeOvernight = activeRoomGroup?.overnightPackages?.length
+          ? activeRoomGroup.overnightPackages
+          : activeItem.overnightPackages || [];
         const nightPkg =
           (selectedPackage?.bookingMode === 'OVERNIGHT' ? selectedPackage : null) ||
-          (activeItem.overnightPackages || [])[0] ||
+          scopeOvernight[0] ||
           selectedPackage;
-        const nextDay = parseLocalDate(checkInDate);
-        nextDay.setDate(nextDay.getDate() + 1);
         payload = {
           bookingType: 'STAY',
           stayBookingMode: 'OVERNIGHT',
           accommodationId: activeItem.id,
-          roomId: nightPkg?.roomTypeId || selectedPackage?.roomTypeId,
+          roomId: nightPkg?.roomTypeId || targetRoomId,
           roomUnitId: nightPkg?.roomUnitId || selectedPackage?.roomUnitId,
           ratePackageId: nightPkg?.id,
+          guestInfo: guestPayload,
           overnightOrDailyBooking: {
             stayMode: 'OVERNIGHT',
             checkInDate,
-            checkOutDate: toDateStr(nextDay),
+            checkOutDate: addDaysToDateStr(checkInDate, 1),
             roomQuantity: 1,
           },
         };
       } else {
-        if (blockedByDaily || availableSlots.length === 0) {
-          showToast('Ngày này không thể đặt theo giờ.', true);
+        const chosenHour = Number((checkInTime || '').split(':')[0]);
+        if (
+          blockedByDaily ||
+          availableSlots.length === 0 ||
+          Number.isNaN(chosenHour) ||
+          chosenHour < minCheckInHour
+        ) {
+          showToast('Khung giờ nhận phòng đã qua hoặc không khả dụng. Vui lòng chọn giờ sau hiện tại ít nhất 1 tiếng.', true);
           setSubmittingBooking(false);
           return;
         }
@@ -688,9 +1141,10 @@ export default function AccommodationDetailPage() {
           bookingType: 'STAY',
           stayBookingMode: 'HOURLY',
           accommodationId: activeItem.id,
-          roomId: selectedPackage?.roomTypeId,
+          roomId: selectedPackage?.roomTypeId || targetRoomId,
           roomUnitId: selectedPackage?.roomUnitId,
           ratePackageId: matchedHourlyCombo?.id || selectedPackage?.id,
+          guestInfo: guestPayload,
           hourlyBooking: {
             bookingDate: checkInDate,
             checkInTime,
@@ -701,10 +1155,24 @@ export default function AccommodationDetailPage() {
         };
       }
 
-      const res = await api.bookings.create(payload);
-      const code = res?.data?.bookingCode || res?.data?._id || 'ATB-OK';
-      setPickerOpen(false);
-      showToast(`Đã xác nhận ${code} (${estimateInfo.modeLabel}) • Không thu cọc trước!`);
+      navigate('/booking/confirm', {
+        state: {
+          bookingDraft: {
+            bookingType: 'STAY',
+            title: activeItem.title,
+            categoryLabel: activeItem.categoryLabel,
+            address: activeItem.address,
+            coverImage: activeItem.gallery?.[0]?.url || '',
+            roomName: estimateInfo.roomLabel,
+            modeLabel: estimateInfo.modeLabel,
+            scheduleText: summaryHeaderText,
+            estimateLabel: estimateInfo.label,
+            totalText: estimateInfo.totalText,
+            guestInfo: guestPayload,
+            payload,
+          },
+        },
+      });
     } catch (err) {
       showToast(err.message || 'Không thể gửi yêu cầu đặt phòng.', true);
     } finally {
@@ -722,13 +1190,19 @@ export default function AccommodationDetailPage() {
   );
 
   const visibleOtherStays = useMemo(
-    () => otherStays.filter((x) => x.id !== activeItem?.id).slice(0, 6),
+    () => otherStays.filter((x) => x.id !== activeItem?.id).slice(0, 8),
     [otherStays, activeItem?.id]
   );
 
-  const summaryHeaderText = isMultiDay
-    ? `${formatShortViDate(checkInDate)} → ${formatShortViDate(checkOutDate)}`
-    : `${formatShortViDate(checkInDate)} ${checkInTime} - ${checkOutTime}`;
+  const displayCheckOutDate =
+    rentalMode === 'DAILY' && (!checkOutDate || checkOutDate <= checkInDate)
+      ? addDaysToDateStr(checkInDate, 1)
+      : checkOutDate;
+
+  const summaryHeaderText =
+    rentalMode === 'DAILY' || (checkInDate && displayCheckOutDate && displayCheckOutDate > checkInDate)
+      ? `${formatShortViDate(checkInDate)} → ${formatShortViDate(displayCheckOutDate)}`
+      : `${formatShortViDate(checkInDate)} ${checkInTime} - ${checkOutTime}`;
 
   function renderMonthCalendar(year, month, cells) {
     return (
@@ -749,24 +1223,30 @@ export default function AccommodationDetailPage() {
         <div className="grid grid-cols-7 gap-y-1 text-center text-sm">
           {cells.map((cell, idx) => {
             if (!cell) return <div key={`empty-${idx}`} className="h-9" />;
+            const isPastDate = cell.dateStr < todayStr;
             const isStart = cell.dateStr === checkInDate;
-            const isEnd = cell.dateStr === checkOutDate;
+            const isEnd = cell.dateStr === displayCheckOutDate;
             const inRange =
-              checkInDate && checkOutDate && cell.dateStr > checkInDate && cell.dateStr < checkOutDate;
+              checkInDate &&
+              displayCheckOutDate &&
+              cell.dateStr > checkInDate &&
+              cell.dateStr < displayCheckOutDate;
             return (
               <button
                 key={cell.dateStr}
                 type="button"
+                disabled={isPastDate}
                 onClick={() => handleSelectCalendarDate(cell.dateStr)}
-                className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition ${
-                  isStart || isEnd
+                className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm transition ${isPastDate
+                  ? 'cursor-not-allowed text-slate-300'
+                  : isStart || isEnd
                     ? 'bg-slate-900 font-bold text-white'
                     : inRange
                       ? 'bg-teal-100 font-semibold text-teal-900'
                       : cell.isWeekend
                         ? 'text-slate-400 hover:bg-slate-100'
                         : 'text-slate-800 hover:bg-slate-100'
-                }`}
+                  }`}
               >
                 {cell.day}
               </button>
@@ -783,9 +1263,8 @@ export default function AccommodationDetailPage() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${
-              t.isError ? 'border-rose-500' : 'border-emerald-500'
-            }`}
+            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${t.isError ? 'border-rose-500' : 'border-emerald-500'
+              }`}
           >
             {t.message}
           </div>
@@ -807,14 +1286,26 @@ export default function AccommodationDetailPage() {
                 {loading ? 'Đang tải chi tiết cơ sở...' : activeItem?.title || 'Không tìm thấy cơ sở'}
               </h1>
             </div>
-            <button
-              type="button"
-              disabled={savingFavorite || !activeItem}
-              onClick={handleToggleSaved}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600"
-            >
-              {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/bookings')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
+              >
+                <ClipboardList size={14} />
+                <span>Đơn đặt phòng</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingFavorite || !activeItem}
+                onClick={handleToggleSaved}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-rose-50 hover:text-rose-600"
+              >
+                {activeItem && savedIds.includes(activeItem.id) ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}
+              </button>
+            </div>
           </div>
 
           {errorMsg ? (
@@ -824,7 +1315,6 @@ export default function AccommodationDetailPage() {
           ) : (
             <div className="grid grid-cols-1 gap-7 p-5 sm:p-7 lg:grid-cols-12">
               <div className="space-y-6 lg:col-span-8">
-                {/* Gallery */}
                 <div className="space-y-3">
                   <div className="relative aspect-[16/9] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
                     <img
@@ -863,7 +1353,6 @@ export default function AccommodationDetailPage() {
                   </div>
                 </div>
 
-                {/* Badge */}
                 <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
                   <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
                     {activeItem.categoryLabel} • {activeItem.starRating}★
@@ -873,12 +1362,11 @@ export default function AccommodationDetailPage() {
                   </span>
                   {activeItem.hasHourlyPackage && (
                     <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
-                      ⏱ Có combo theo giờ
+                      ⏱ Có gói theo giờ
                     </span>
                   )}
                 </div>
 
-                {/* Mô tả */}
                 <div>
                   <h2 className="mb-1 text-base font-extrabold text-slate-900">
                     Mô tả không gian &amp; vị trí
@@ -889,75 +1377,192 @@ export default function AccommodationDetailPage() {
                   <p className="text-sm leading-relaxed text-slate-600">{activeItem.description}</p>
                 </div>
 
-                {/* Danh sách combo */}
-                {activeItem.packages?.length > 0 && (
-                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                {activeItem.roomGroups?.length > 0 && (
+                  <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-sm font-extrabold text-slate-900">
-                        Combo giờ, qua đêm &amp; theo ngày ({activeItem.packages.length} gói)
+                      <div>
+                        <h2 className="text-base font-extrabold text-slate-900">
+                          Danh sách hạng phòng ({activeItem.roomGroups.length} hạng phòng)
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Chọn hạng phòng và hình thức lưu trú (theo giờ, qua đêm, theo ngày) của từng hạng
+                        </p>
                       </div>
-                      <span className="text-xs text-slate-500">
-                        Qua đêm {activeItem.overnightCheckInTime} → {activeItem.overnightCheckOutTime}
+                      <span className="text-xs font-medium text-slate-500">
+                        Qua đêm: {activeItem.overnightCheckInTime} → {activeItem.overnightCheckOutTime}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {activeItem.packages.map((pkg) => {
-                        const isSelected = selectedPackage?.id === pkg.id;
+
+                    <div className="space-y-4">
+                      {activeItem.roomGroups.map((roomGroup) => {
+                        const isRoomSelected = activeRoomGroup?.id === roomGroup.id;
+                        const roomCover = roomGroup.images?.[0] || activeItem.fallbackImage;
+
                         return (
-                          <button
-                            key={pkg.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedPackageId(pkg.id);
-                              setRentalMode(pkg.bookingMode);
-                              if (pkg.bookingMode === 'HOURLY') setHours(pkg.baseHours);
-                            }}
-                            className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
-                              isSelected
-                                ? 'border-teal-700 bg-white ring-2 ring-teal-600/30'
-                                : 'border-slate-200 bg-white/90 hover:border-teal-500'
-                            }`}
+                          <div
+                            key={roomGroup.id}
+                            onClick={() => handleSelectRoomGroup(roomGroup)}
+                            className={`cursor-pointer overflow-hidden rounded-2xl border transition ${isRoomSelected
+                              ? 'border-teal-700 bg-white ring-2 ring-teal-600/25 shadow-sm'
+                              : 'border-slate-200 bg-white hover:border-teal-400'
+                              }`}
                           >
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-extrabold text-teal-700">
-                                  {pkg.roomTypeName}
-                                  {pkg.roomNumber ? ` • P.${pkg.roomNumber}` : ''}
-                                </span>
-                                <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                                  {BOOKING_MODE_LABELS[pkg.bookingMode] || pkg.bookingMode}
-                                </span>
+                            <div className="flex flex-col gap-4 border-b border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-start">
+                              <img
+                                src={roomCover}
+                                alt={roomGroup.name}
+                                className="h-28 w-full shrink-0 rounded-xl border border-slate-200 object-cover sm:w-40"
+                              />
+
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <h3 className="text-base font-extrabold text-slate-900">
+                                        {roomGroup.name}
+                                      </h3>
+                                      <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                                        {roomGroup.roomTypeCodeLabel}
+                                      </span>
+                                    </div>
+
+                                    {roomGroup.description && (
+                                      <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                                        {roomGroup.description}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <span
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${isRoomSelected
+                                      ? 'bg-teal-700 text-white'
+                                      : 'border border-slate-200 bg-white text-slate-700'
+                                      }`}
+                                  >
+                                    {isRoomSelected && <CheckCircle2 size={13} />}
+                                    {isRoomSelected ? 'Đang chọn hạng này' : 'Chọn hạng phòng'}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Maximize2 size={13} className="text-teal-700" />
+                                    {roomGroup.area} m²
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Users size={13} className="text-teal-700" />
+                                    Tối đa {roomGroup.maxAdults} người lớn
+                                    {roomGroup.maxChildren > 0
+                                      ? `, ${roomGroup.maxChildren} trẻ em`
+                                      : ''}
+                                  </span>
+                                  {roomGroup.bedType && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <BedDouble size={13} className="text-teal-700" />
+                                      {roomGroup.bedType}
+                                    </span>
+                                  )}
+                                  {roomGroup.viewType && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Eye size={13} className="text-teal-700" />
+                                      {roomGroup.viewType}
+                                    </span>
+                                  )}
+                                  {roomGroup.units?.length > 0 && (
+                                    <span className="rounded bg-slate-200/70 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                                      {roomGroup.units.length} phòng
+                                    </span>
+                                  )}
+                                </div>
+
+                                {roomGroup.amenities?.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    {roomGroup.amenities.slice(0, 6).map((am) => (
+                                      <span
+                                        key={`${roomGroup.id}-${am.id}`}
+                                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                                      >
+                                        <AmenityIcon name={am.icon} size={11} className="text-teal-700" />
+                                        {am.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
-                              <div className="mt-1 text-sm font-bold text-slate-900">{pkg.name}</div>
-                              {pkg.includedServices?.length > 0 && (
-                                <div className="mt-1 text-[11px] text-slate-500">
-                                  {pkg.includedServices.join(' • ')}
+                            </div>
+
+                            <div className="p-4">
+                              {roomGroup.packages.length === 0 ? (
+                                <p className="text-xs text-slate-400">
+                                  Hạng phòng này chưa cập nhật bảng giá chi tiết.
+                                </p>
+                              ) : (
+                                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                  {roomGroup.packages.map((pkg) => {
+                                    const isPkgSelected =
+                                      isRoomSelected && selectedPackage?.id === pkg.id;
+                                    return (
+                                      <button
+                                        key={pkg.id}
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleSelectPackageFromGroup(roomGroup, pkg);
+                                        }}
+                                        className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${isPkgSelected
+                                          ? 'border-teal-700 bg-teal-50/50 ring-1 ring-teal-700'
+                                          : 'border-slate-200 bg-white hover:border-teal-500'
+                                          }`}
+                                      >
+                                        <div>
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                                              {BOOKING_MODE_LABELS[pkg.bookingMode] || pkg.bookingMode}
+                                            </span>
+                                            {pkg.roomNumber && (
+                                              <span className="text-[11px] font-semibold text-slate-500">
+                                                P.{pkg.roomNumber}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="mt-1.5 text-xs font-bold text-slate-900 sm:text-sm">
+                                            {pkg.name}
+                                          </div>
+                                          {pkg.includedServices?.length > 0 && (
+                                            <div className="mt-1 line-clamp-1 text-[11px] text-slate-500">
+                                              {pkg.includedServices.join(' • ')}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        <div className="mt-2.5 flex items-baseline justify-between border-t border-slate-100 pt-2">
+                                          <span className="text-sm font-extrabold text-teal-700">
+                                            {formatVND(pkg.basePrice)}
+                                            {pkg.bookingMode === 'HOURLY'
+                                              ? ` / ${pkg.baseHours}h`
+                                              : pkg.bookingMode === 'DAILY'
+                                                ? ' / ngày'
+                                                : ' / đêm'}
+                                          </span>
+                                          {pkg.bookingMode === 'HOURLY' && pkg.extraHourPrice > 0 && (
+                                            <span className="text-[10px] font-semibold text-amber-700">
+                                              +{formatVND(pkg.extraHourPrice)}/h
+                                            </span>
+                                          )}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               )}
                             </div>
-                            <div className="mt-2 flex items-baseline justify-between border-t border-slate-100 pt-2">
-                              <span className="text-sm font-extrabold text-teal-700">
-                                {formatVND(pkg.basePrice)}
-                                {pkg.bookingMode === 'HOURLY'
-                                  ? ` / ${pkg.baseHours}h`
-                                  : pkg.bookingMode === 'DAILY'
-                                    ? ' / ngày'
-                                    : ' / đêm'}
-                              </span>
-                              {pkg.bookingMode === 'HOURLY' && pkg.extraHourPrice > 0 && (
-                                <span className="text-[11px] font-semibold text-amber-700">
-                                  +{formatVND(pkg.extraHourPrice)}/h thêm
-                                </span>
-                              )}
-                            </div>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
                 )}
 
-                {/* Tiện ích Lucide */}
                 {activeItem.amenities?.length > 0 && (
                   <div>
                     <h2 className="mb-2.5 text-base font-extrabold text-slate-900">
@@ -976,11 +1581,24 @@ export default function AccommodationDetailPage() {
                     </div>
                   </div>
                 )}
+
+                <LocationMapCard
+                  title={`Vị trí ${activeItem.title}`}
+                  address={activeItem.address}
+                  latitude={activeItem.latitude}
+                  longitude={activeItem.longitude}
+                />
               </div>
 
-              {/* Cột phải: Box đặt phòng */}
               <div className="lg:col-span-4">
                 <div className="relative space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                  {estimateInfo.roomLabel && (
+                    <div className="rounded-xl border border-teal-100 bg-teal-50/70 px-3 py-2 text-xs">
+                      <span className="text-slate-500">Hạng phòng đang chọn: </span>
+                      <strong className="text-teal-800">{estimateInfo.roomLabel}</strong>
+                    </div>
+                  )}
+
                   <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
                     <div>
                       <div className="text-2xl font-extrabold text-teal-700">
@@ -1026,30 +1644,37 @@ export default function AccommodationDetailPage() {
                               <button
                                 key={combo.id}
                                 type="button"
-                                disabled={blockedByDaily || isMultiDay}
+                                disabled={blockedByDaily}
                                 onClick={() => handleSelectComboQuick(combo)}
-                                className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-40 ${
+                                className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-40 ${rentalMode === 'HOURLY' &&
                                   !isMultiDay &&
-                                  rentalMode === 'HOURLY' &&
                                   matchedHourlyCombo?.id === combo.id
-                                    ? 'border-slate-900 bg-slate-900 text-white'
-                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                                }`}
+                                  ? 'border-slate-900 bg-slate-900 text-white'
+                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                                  }`}
                               >
                                 {combo.name} ({formatVND(combo.basePrice)})
                               </button>
                             ))}
                             <button
                               type="button"
-                              disabled={isMultiDay}
                               onClick={handleSelectOvernightQuick}
-                              className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-40 ${
-                                !isMultiDay && rentalMode === 'OVERNIGHT'
-                                  ? 'border-slate-900 bg-slate-900 text-white'
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                              }`}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${rentalMode === 'OVERNIGHT' && !isMultiDay
+                                ? 'border-slate-900 bg-slate-900 text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                                }`}
                             >
                               Qua đêm ({activeItem.overnightCheckInTime}→{activeItem.overnightCheckOutTime})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSelectDailyQuick}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${rentalMode === 'DAILY'
+                                ? 'border-slate-900 bg-slate-900 text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                                }`}
+                            >
+                              Theo ngày
                             </button>
                           </div>
                           <button
@@ -1070,18 +1695,30 @@ export default function AccommodationDetailPage() {
                           )}
                         </div>
 
-                        {isMultiDay ? (
+                        {rentalMode === 'DAILY' ||
+                          (checkInDate && displayCheckOutDate && displayCheckOutDate > checkInDate) ? (
                           <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs font-semibold text-teal-900">
-                            Đã chọn 2 ngày khác nhau ({formatShortViDate(checkInDate)} →{' '}
-                            {formatShortViDate(checkOutDate)}) → Tự động ghép <b>Combo theo ngày (DAILY)</b>.
+                            Đang chọn hình thức <b>Theo ngày (DAILY)</b> ({formatShortViDate(checkInDate)} →{' '}
+                            {formatShortViDate(displayCheckOutDate)}). Bấm thêm một ngày trên lịch để đổi ngày trả phòng.
                           </div>
                         ) : (
                           <>
                             <div className="space-y-2 border-t border-slate-100 pt-3">
-                              <span className="block text-xs font-bold text-slate-900">Giờ đến</span>
+                              <div className="flex items-center justify-between">
+                                <span className="block text-xs font-bold text-slate-900">Giờ đến</span>
+                                {checkInDate === todayStr && minCheckInHour < 24 && (
+                                  <span className="text-[11px] font-medium text-teal-700">
+                                    Sớm nhất từ {String(minCheckInHour).padStart(2, '0')}:00
+                                  </span>
+                                )}
+                              </div>
                               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                                 {ALL_HOURS.map((slot) => {
-                                  const ok = !blockedByDaily && availableSlots.includes(slot);
+                                  const slotH = Number(slot.split(':')[0]);
+                                  const ok =
+                                    !blockedByDaily &&
+                                    slotH >= minCheckInHour &&
+                                    availableSlots.includes(slot);
                                   const active = slot === checkInTime && ok;
                                   return (
                                     <button
@@ -1089,13 +1726,12 @@ export default function AccommodationDetailPage() {
                                       type="button"
                                       disabled={!ok}
                                       onClick={() => handleSelectCheckInHour(slot)}
-                                      className={`rounded-lg border py-1.5 text-xs font-medium transition ${
-                                        active
-                                          ? 'border-slate-900 bg-slate-900 font-bold text-white'
-                                          : ok
-                                            ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
-                                            : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
-                                      }`}
+                                      className={`rounded-lg border py-1.5 text-xs font-medium transition ${active
+                                        ? 'border-slate-900 bg-slate-900 font-bold text-white'
+                                        : ok
+                                          ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                                          : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                                        }`}
                                     >
                                       {slot}
                                     </button>
@@ -1112,7 +1748,8 @@ export default function AccommodationDetailPage() {
                                   const slotH = Number(slot.split(':')[0]);
                                   const ok =
                                     !blockedByDaily &&
-                                    (rentalMode === 'OVERNIGHT' || slotH > inH);
+                                    (rentalMode === 'OVERNIGHT' ||
+                                      (slotH > inH && slotH > minCheckInHour));
                                   const active = slot === checkOutTime && ok;
                                   return (
                                     <button
@@ -1120,13 +1757,12 @@ export default function AccommodationDetailPage() {
                                       type="button"
                                       disabled={!ok}
                                       onClick={() => handleSelectCheckOutHour(slot)}
-                                      className={`rounded-lg border py-1.5 text-xs font-medium transition ${
-                                        active
-                                          ? 'border-slate-900 bg-slate-900 font-bold text-white'
-                                          : ok
-                                            ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
-                                            : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
-                                      }`}
+                                      className={`rounded-lg border py-1.5 text-xs font-medium transition ${active
+                                        ? 'border-slate-900 bg-slate-900 font-bold text-white'
+                                        : ok
+                                          ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                                          : 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                                        }`}
                                     >
                                       {slot}
                                     </button>
@@ -1160,11 +1796,12 @@ export default function AccommodationDetailPage() {
                       </div>
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                         <div className="flex items-center gap-1 text-slate-500">
-                          <Clock size={12} /> Khung giờ
+                          <Clock size={12} /> Khung giờ / Ngày trả
                         </div>
                         <div className="mt-0.5 font-bold text-slate-800">
-                          {isMultiDay
-                            ? formatShortViDate(checkOutDate)
+                          {rentalMode === 'DAILY' ||
+                            (displayCheckOutDate && displayCheckOutDate > checkInDate)
+                            ? formatShortViDate(displayCheckOutDate)
                             : `${checkInTime} - ${checkOutTime}`}
                         </div>
                       </div>
@@ -1187,6 +1824,16 @@ export default function AccommodationDetailPage() {
                     >
                       {submittingBooking ? 'Đang gửi xác nhận...' : 'Xác nhận đặt ngay'}
                     </button>
+
+                    {lastBookingCode && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('/bookings')}
+                        className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                      >
+                        Xem đơn #{lastBookingCode} tại trang Booking →
+                      </button>
+                    )}
                   </form>
 
                   <div className="border-t border-slate-200 pt-2 text-xs text-slate-500">
@@ -1204,7 +1851,7 @@ export default function AccommodationDetailPage() {
           <h2 className="mb-4 text-lg font-extrabold text-slate-900">
             Cơ sở lưu trú khác trên hệ thống
           </h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
             {visibleOtherStays.map((stay) => (
               <article
                 key={stay.id}
@@ -1218,7 +1865,7 @@ export default function AccommodationDetailPage() {
                 />
                 <div className="p-4">
                   <div className="text-sm font-extrabold text-teal-700">
-                    {stay.price > 0 ? `Từ ${formatVND(stay.price)}/đêm` : 'Xem các gói phòng'}
+                    {stay.price > 0 ? `Từ ${formatVND(stay.price)}/đêm` : 'Xem các hạng phòng'}
                   </div>
                   <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">
                     {stay.title}
