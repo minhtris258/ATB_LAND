@@ -12,6 +12,18 @@ export const DEFAULT_AMENITIES = [
   'Ăn sáng',
 ];
 
+export const DEFAULT_PRICE_OPTIONS = [
+  { value: 'ALL', label: 'Mọi mức giá' },
+  { value: 'UNDER_500K', label: 'Dưới 500k' },
+  { value: '500K_TO_1M', label: '500k – 1 triệu' },
+  { value: '1M_TO_2M', label: '1 – 2 triệu' },
+  { value: 'OVER_2M', label: 'Trên 2 triệu' },
+  { value: 'UNDER_2M', label: 'Dưới 2 triệu' },
+  { value: '2M_TO_4M', label: '2 - 4 triệu' },
+  { value: '4M_TO_6M', label: '4 - 6 triệu' },
+  { value: 'OVER_6M', label: 'Trên 6 triệu' },
+];
+
 const INITIAL_VISIBLE_AMENITIES = 10;
 
 function findProvince(cityValue) {
@@ -22,7 +34,8 @@ function findProvince(cityValue) {
       (p) =>
         p.Name?.toLowerCase() === q ||
         p.FullName?.toLowerCase() === q ||
-        p.Code === cityValue
+        p.Code === cityValue ||
+        p.Name?.toLowerCase().includes(q)
     ) || null
   );
 }
@@ -35,6 +48,7 @@ export default function SearchFilterForm({
   availableDistricts,
   priceRange = 'ALL',
   onPriceRangeChange,
+  priceOptions = DEFAULT_PRICE_OPTIONS,
   selectedAmenities = [],
   onToggleAmenity,
   amenitiesList,
@@ -86,14 +100,20 @@ export default function SearchFilterForm({
   const selectedProvince = useMemo(() => findProvince(city), [city]);
 
   const wards = useMemo(() => {
+    let baseList = [];
     if (Array.isArray(availableDistricts) && availableDistricts.length > 0) {
-      return availableDistricts;
+      baseList = availableDistricts;
+    } else if (selectedProvince?.Districts?.length) {
+      baseList = selectedProvince.Districts.map((d) => d.Name || d.FullName).filter(Boolean);
+    } else if (selectedProvince?.Wards?.length) {
+      baseList = selectedProvince.Wards.map((w) => w.FullName || w.Name).filter(Boolean);
     }
-    if (selectedProvince?.Wards?.length) {
-      return selectedProvince.Wards.map((w) => w.FullName || w.Name).filter(Boolean);
+    // Giữ lại giá trị district từ URL nếu chưa nằm sẵn trong danh sách
+    if (district && district !== 'ALL' && !baseList.includes(district)) {
+      return [district, ...baseList];
     }
-    return [];
-  }, [availableDistricts, selectedProvince]);
+    return baseList;
+  }, [availableDistricts, selectedProvince, district]);
 
   const handleCitySelect = (e) => {
     const nextCity = e.target.value;
@@ -120,7 +140,7 @@ export default function SearchFilterForm({
           </label>
           <select
             id="filter-city"
-            value={city}
+            value={selectedProvince ? selectedProvince.Name : city}
             onChange={handleCitySelect}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white"
           >
@@ -138,7 +158,7 @@ export default function SearchFilterForm({
             htmlFor="filter-district"
             className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500"
           >
-            Phường / Xã
+            Quận / Huyện / Phường
           </label>
           <select
             id="filter-district"
@@ -147,7 +167,7 @@ export default function SearchFilterForm({
             disabled={city === 'ALL' && wards.length === 0}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white disabled:opacity-60"
           >
-            <option value="ALL">Tất cả Phường / Xã</option>
+            <option value="ALL">Tất cả khu vực</option>
             {wards.map((wardName, idx) => (
               <option key={`${wardName}-${idx}`} value={wardName}>
                 {wardName}
@@ -169,11 +189,11 @@ export default function SearchFilterForm({
             onChange={(e) => onPriceRangeChange?.(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white"
           >
-            <option value="ALL">Mọi mức giá</option>
-            <option value="UNDER_2M">Dưới 2 triệu</option>
-            <option value="2M_TO_4M">2 - 4 triệu</option>
-            <option value="4M_TO_6M">4 - 6 triệu</option>
-            <option value="OVER_6M">Trên 6 triệu</option>
+            {priceOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -200,7 +220,6 @@ export default function SearchFilterForm({
         </div>
       </div>
 
-      {/* Bộ lọc tiện ích từ backend (hiển thị 10 tiện ích đầu + nút mở rộng) */}
       {showAmenities && (
         <div className="mt-4 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 md:flex-row md:items-start">
           <div className="flex flex-wrap items-center gap-2">
