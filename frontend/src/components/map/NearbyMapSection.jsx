@@ -170,11 +170,10 @@ export default function NearbyMapSection() {
                 key={item.key}
                 type="button"
                 onClick={() => setSelectedType(item.key)}
-                className={`flex items-center justify-between rounded-2xl border p-3 text-left transition ${
-                  active
+                className={`flex items-center justify-between rounded-2xl border p-3 text-left transition ${active
                     ? 'border-teal-600 bg-teal-600 text-white shadow-sm'
                     : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300'
-                }`}
+                  }`}
               >
                 <div>
                   <div className={`text-xs font-medium ${active ? 'text-teal-100' : 'text-slate-500'}`}>
@@ -223,16 +222,31 @@ export default function NearbyMapSection() {
                     icon={createPricePinIcon(place)}
                   >
                     <Popup>
-                      <div className="w-52 space-y-1.5">
-                        <span
-                          className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold ${
-                            CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {CATEGORY_META[place.category]?.label || place.category} • Cách {place.distanceKm} km
-                        </span>
-                        <div className="font-bold text-slate-900">{place.title}</div>
-                        <div className="text-[11px] text-slate-500">{place.address}</div>
+                      <div className="w-56 space-y-2">
+                        {/* Ảnh đại diện chỗ ở */}
+                        <div className="relative h-28 w-full overflow-hidden rounded-lg bg-slate-100">
+                          {place.coverImage || place.image || place.thumbnail || place.media?.[0]?.url ? (
+                            <img
+                              src={place.coverImage || place.image || place.thumbnail || place.media?.[0]?.url}
+                              alt={place.title}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-700 to-slate-800 text-xs font-bold text-white">
+                              ATB LAND
+                            </div>
+                          )}
+
+                          <span
+                            className={`absolute left-1.5 top-1.5 inline-block rounded px-2 py-0.5 text-[10px] font-bold shadow-2xs ${CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
+                              }`}
+                          >
+                            {CATEGORY_META[place.category]?.label || place.category} • Cách {place.distanceKm} km
+                          </span>
+                        </div>
+
+                        <div className="line-clamp-2 font-bold text-slate-900">{place.title}</div>
+                        <div className="line-clamp-1 text-[11px] text-slate-500">{place.address}</div>
                         <div className="font-extrabold text-teal-700">
                           {formatVND(place.price)} / {place.priceLabel}
                         </div>
@@ -242,7 +256,7 @@ export default function NearbyMapSection() {
                               ? `/rental-rooms/${place.slug || place._id}`
                               : `/accommodation/${place.slug || place._id}`
                           }
-                          className="mt-1 inline-block rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-bold text-white"
+                          className="mt-1 inline-block rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-800"
                         >
                           Xem chi tiết
                         </Link>
@@ -271,9 +285,8 @@ export default function NearbyMapSection() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                        CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
-                      }`}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${CATEGORY_META[place.category]?.badgeBg || 'bg-slate-100 text-slate-700'
+                        }`}
                     >
                       {CATEGORY_META[place.category]?.label || place.category}
                     </span>
