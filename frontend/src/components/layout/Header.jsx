@@ -117,7 +117,7 @@ const MEGA_MENU_CONFIG = {
 
 const NAV_ITEMS = [
   { label: 'Phòng Trọ', to: '/rental-rooms', hasMega: true },
-  { label: 'Khách Sạn', to: '/accommodation', hasMega: true },
+  { label: 'Khách Sạn', to: '/accommodations', hasMega: true },
   { label: 'Homestay', to: '/homestay', hasMega: true },
   { label: 'Resort', to: '/Resort', hasMega: true },
   { label: 'Tòa nhà nổi bật', to: '/toa-nha-noi-bat' },

@@ -45,7 +45,16 @@ export default function AppRoutes() {
       {/* Lồng các route con (bao gồm cả 404) vào bên trong UserLayout */}
       <Route path="/" element={<UserLayout />}>
         <Route index element={<Home />} />
-        <Route path="accommodation" element={<GuesthousesPage />} />
+        {/* Các route riêng cho 3 mục trên thanh menu lưu trú */}
+        <Route path="/khach-san" element={<GuesthousesPage defaultCategory="HOTEL" />} />
+        <Route path="/hotels" element={<GuesthousesPage defaultCategory="HOTEL" />} />
+        <Route path="/homestay" element={<GuesthousesPage defaultCategory="HOMESTAY" />} />
+        <Route path="/homestays" element={<GuesthousesPage defaultCategory="HOMESTAY" />} />
+        <Route path="/resort" element={<GuesthousesPage defaultCategory="RESORT" />} />
+        <Route path="/resorts" element={<GuesthousesPage defaultCategory="RESORT" />} />
+        <Route path="/guesthouses" element={<GuesthousesPage defaultCategory="HOTEL" />} />
+        <Route path="/accommodations" element={<GuesthousesPage defaultCategory="HOTEL" />} />
+
         <Route path="rental-rooms" element={<RoomsPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />

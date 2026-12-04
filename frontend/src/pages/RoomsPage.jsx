@@ -496,7 +496,7 @@ export default function RoomsPage() {
                           e.stopPropagation();
                           goToRoomDetail(item);
                         }}
-                        className="text-xs font-bold text-slate-700 transition group-hover:text-teal-700"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
                       >
                         Xem chi tiết →
                       </button>

@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Zap } from 'lucide-react';
+import { Zap, ChevronDown } from 'lucide-react';
 import SearchFilterForm from '../components/ui/SearchFilterForm';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 
+const MENU_TABS = [
+  { key: 'HOTEL', label: 'Khách Sạn' },
+  { key: 'HOMESTAY', label: 'Homestay' },
+  { key: 'RESORT', label: 'Resort' },
+];
+
 const CATEGORY_LABELS = {
-  HOTEL: 'Khách sạn',
+  HOTEL: 'Khách Sạn',
   HOMESTAY: 'Homestay',
   RESORT: 'Resort',
 };
@@ -17,6 +23,26 @@ const CHECKIN_LABELS = {
   CONTACT_HOST: 'Liên hệ chủ nhà',
   EXPRESS_CHECKIN: 'Check-in nhanh',
 };
+
+function normalizeStayType(rawValue) {
+  const normalized = String(rawValue || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[_\s-]+/g, '');
+
+  if (['hotel', 'khachsan', 'khachsanluutru'].includes(normalized)) {
+    return 'HOTEL';
+  }
+  if (['homestay', 'nhadan'].includes(normalized)) {
+    return 'HOMESTAY';
+  }
+  if (['resort', 'khunghiduong', 'khunghiduongresort'].includes(normalized)) {
+    return 'RESORT';
+  }
+  return 'HOTEL';
+}
 
 function formatCheckInBadge(rawCode) {
   if (!rawCode) return '';
@@ -41,7 +67,10 @@ function extractCheckInTypes(item) {
 }
 
 function normalizeAccommodation(item) {
-  const rawType = String(item.category || item.type || 'HOTEL').toUpperCase();
+  const rawTypeValue =
+    item.category ?? item.type ?? item.stayType ?? item.propertyType ?? 'HOTEL';
+  const stayTypeKey = normalizeStayType(rawTypeValue);
+
   const nightly = Number(item.pricing?.minNightlyPrice ?? item.price ?? 0);
   const hourly = Number(item.pricing?.hourlyBasePrice ?? item.pricing?.hourlyPrice ?? 0);
 
@@ -54,8 +83,8 @@ function normalizeAccommodation(item) {
   return {
     id: String(item._id || item.id),
     slug: item.slug || item._id || item.id,
-    type: rawType,
-    typeLabel: CATEGORY_LABELS[rawType] || rawType,
+    type: stayTypeKey,
+    typeLabel: CATEGORY_LABELS[stayTypeKey] || String(rawTypeValue),
     title: item.title || 'Cơ sở lưu trú',
     city: item.location?.city || '',
     district: item.location?.district || item.location?.ward || '',
@@ -112,7 +141,7 @@ export default function GuesthousesPage() {
     const p = location.pathname.toLowerCase();
     if (p.includes('homestay')) return 'HOMESTAY';
     if (p.includes('resort')) return 'RESORT';
-    return 'ALL';
+    return 'HOTEL';
   }, [location.pathname]);
 
   const [listings, setListings] = useState([]);
@@ -194,6 +223,11 @@ export default function GuesthousesPage() {
     };
   }, []);
 
+  const handleSelectMenuTab = (tabKey) => {
+    setStayType(tabKey);
+    setCurrentPage(1);
+  };
+
   const toggleAmenity = (am) => {
     setSelectedAmenities((prev) =>
       prev.includes(am) ? prev.filter((item) => item !== am) : [...prev, am]
@@ -230,7 +264,6 @@ export default function GuesthousesPage() {
   };
 
   const resetAllFilters = () => {
-    setStayType('ALL');
     setCity('ALL');
     setDistrict('ALL');
     setPriceRange('ALL');
@@ -240,9 +273,21 @@ export default function GuesthousesPage() {
     setCurrentPage(1);
   };
 
+  const tabCounts = useMemo(() => {
+    return listings.reduce(
+      (acc, item) => {
+        if (item.type === 'HOTEL') acc.HOTEL += 1;
+        else if (item.type === 'HOMESTAY') acc.HOMESTAY += 1;
+        else if (item.type === 'RESORT') acc.RESORT += 1;
+        return acc;
+      },
+      { HOTEL: 0, HOMESTAY: 0, RESORT: 0 }
+    );
+  }, [listings]);
+
   const filteredList = useMemo(() => {
     const result = listings.filter((item) => {
-      if (stayType !== 'ALL' && item.type !== stayType) return false;
+      if (stayType && item.type !== stayType) return false;
       if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
         return false;
       }
@@ -284,6 +329,8 @@ export default function GuesthousesPage() {
     navigate(`/accommodation/${item.slug || item.id}`);
   };
 
+  const activeTabLabel = CATEGORY_LABELS[stayType] || 'Khách Sạn';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
       {/* Toast thông báo */}
@@ -298,30 +345,53 @@ export default function GuesthousesPage() {
         ))}
       </div>
 
-      {/* Banner đầu trang Khách sạn, Homestay & Resort */}
+      {/* Banner đầu trang Khách Sạn, Homestay & Resort */}
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pb-14 pt-10 text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-slate-100 bg-white p-4 text-slate-800 shadow-xl sm:p-6">
-            <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
-              {[
-                { key: 'ALL', label: `Tất cả (${listings.length})` },
-                { key: 'HOTEL', label: 'Khách sạn' },
-                { key: 'HOMESTAY', label: 'Homestay' },
-                { key: 'RESORT', label: 'Resort' },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setStayType(tab.key)}
-                  className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
-                    stayType === tab.key
-                      ? 'bg-teal-700 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            {/* Thanh menu 3 mục như ảnh */}
+            <div
+              role="tablist"
+              aria-label="Loại hình lưu trú"
+              className="mb-5 flex flex-wrap items-center gap-6 border-b border-slate-200 sm:gap-8"
+            >
+              {MENU_TABS.map((tab) => {
+                const isActive = stayType === tab.key;
+                const count = tabCounts[tab.key] ?? 0;
+
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleSelectMenuTab(tab.key)}
+                    className={`group -mb-px inline-flex items-center gap-1.5 border-b-2 pb-3 text-base font-bold transition sm:text-lg ${
+                      isActive
+                        ? 'border-teal-700 text-teal-700'
+                        : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`text-xs font-semibold ${
+                        isActive ? 'text-teal-600' : 'text-slate-400'
+                      }`}
+                    >
+                      ({count})
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      strokeWidth={2.2}
+                      className={`transition-transform duration-200 ${
+                        isActive
+                          ? 'translate-y-0.5 text-teal-700'
+                          : 'text-slate-400 group-hover:text-slate-600'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
             </div>
 
             <SearchFilterForm
@@ -354,12 +424,12 @@ export default function GuesthousesPage() {
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:p-5">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
-              Khách sạn • Homestay • Resort 
+              {activeTabLabel}
             </span>
             <p className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base">
               {loading
-                ? 'Đang tải danh sách cơ sở lưu trú...'
-                : `Tìm thấy ${filteredList.length} cơ sở lưu trú phù hợp (Trang ${safePage}/${totalPages})`}
+                ? `Đang tải danh sách ${activeTabLabel.toLowerCase()}...`
+                : `Tìm thấy ${filteredList.length} ${activeTabLabel.toLowerCase()} phù hợp (Trang ${safePage}/${totalPages})`}
             </p>
           </div>
 
@@ -409,7 +479,7 @@ export default function GuesthousesPage() {
 
         {loading ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-4 py-14 text-center text-sm text-slate-400">
-            Đang tải dữ liệu khách sạn, homestay &amp; resort...
+            Đang tải dữ liệu {activeTabLabel.toLowerCase()}...
           </div>
         ) : paginatedList.length > 0 ? (
           <>
@@ -440,7 +510,6 @@ export default function GuesthousesPage() {
                           </div>
                         )}
 
-                        {/* Nhãn trạng thái checkInTypes & loại cơ sở ở góc trên trái */}
                         <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
                           {primaryCheckIn && (
                             <span className="inline-flex items-center gap-1 rounded-lg bg-teal-600/95 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
@@ -448,7 +517,7 @@ export default function GuesthousesPage() {
                               {primaryCheckIn}
                             </span>
                           )}
-                          <span className="rounded-lg bg-slate-900/80 px-2  text-[10px] font-bold text-white">
+                          <span className="rounded-lg bg-slate-900/80 px-2 py-0.5 text-[10px] font-bold text-white">
                             {item.typeLabel}
                           </span>
                         </div>
@@ -527,10 +596,11 @@ export default function GuesthousesPage() {
                           e.stopPropagation();
                           goToDetailPage(item);
                         }}
-                        className="text-xs font-bold text-slate-700 transition group-hover:text-teal-700"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
                       >
                         Xem chi tiết →
                       </button>
+                      
                     </div>
                   </article>
                 );
@@ -577,7 +647,7 @@ export default function GuesthousesPage() {
         ) : (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-14 text-center">
             <h3 className="text-base font-bold text-slate-900">
-              Không tìm thấy cơ sở lưu trú phù hợp với bộ lọc
+              Không tìm thấy {activeTabLabel.toLowerCase()} phù hợp với bộ lọc
             </h3>
             <p className="mt-1 text-xs text-slate-500 sm:text-sm">
               Bạn hãy thử bỏ bớt tiện ích hoặc chọn khu vực khác.
