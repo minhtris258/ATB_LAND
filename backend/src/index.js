@@ -72,7 +72,7 @@ connectDatabase(MONGO_URI)
 // 3. Chạy port ở máy cá nhân (Local)
 if (!process.env.VERCEL) {
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0:${PORT}`);
+    console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0.0:${PORT}`);
   });
 }
 
