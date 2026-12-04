@@ -55,8 +55,8 @@ app.use('/api', userRoutes);
 // Khởi chạy kết nối MongoDB & Server
 connectDatabase(MONGO_URI)
   .then(() => {
-    app.listen(PORT, 'localhost', () => {
-      console.log(`[ATB LAND] Backend API đang chạy tại http://localhost:${PORT}`);
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0.0:${PORT}`);
     });
   })
   .catch((err) => {
