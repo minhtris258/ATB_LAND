@@ -375,7 +375,7 @@ export default function RentalRoomDetailPage() {
                   <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
                     <div className="rounded-xl border border-slate-200 bg-white p-3">
                       <div className="text-slate-500">Giá thuê tháng</div>
-                      <div className="mt-0.5 text-sm font-extrabold text-teal-700">
+                      <div className="mt-0.5 text-sm font-extrabold text-red-700">
                         {formatVND(activeItem.monthlyRent)}/tháng
                       </div>
                     </div>
@@ -425,7 +425,7 @@ export default function RentalRoomDetailPage() {
                 <div className="sticky top-20 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
                   <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
                     <div>
-                      <div className="text-2xl font-extrabold text-teal-700">
+                      <div className="text-2xl font-extrabold text-red-700">
                         {formatVND(activeItem.monthlyRent)}
                         <span className="text-xs font-medium text-slate-500">/tháng</span>
                       </div>
@@ -539,7 +539,7 @@ export default function RentalRoomDetailPage() {
                   className="aspect-[16/10] w-full object-cover"
                 />
                 <div className="p-4">
-                  <div className="text-sm font-extrabold text-teal-700">
+                  <div className="text-sm font-extrabold text-red-700">
                     {formatVND(room.monthlyRent)}/tháng
                   </div>
                   <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">

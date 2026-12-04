@@ -1536,7 +1536,7 @@ export default function AccommodationDetailPage() {
                                         </div>
 
                                         <div className="mt-2.5 flex items-baseline justify-between border-t border-slate-100 pt-2">
-                                          <span className="text-sm font-extrabold text-teal-700">
+                                          <span className="text-sm font-extrabold text-red-700">
                                             {formatVND(pkg.basePrice)}
                                             {pkg.bookingMode === 'HOURLY'
                                               ? ` / ${pkg.baseHours}h`
@@ -1601,10 +1601,14 @@ export default function AccommodationDetailPage() {
 
                   <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
                     <div>
-                      <div className="text-2xl font-extrabold text-teal-700">
-                        {estimateInfo.totalText}
+                      <div className="text-2xl font-extrabold text-red-700">
+                        {Number(estimateInfo?.total ?? estimateInfo?.amount ?? estimateInfo?.price ?? 0) > 0 ||
+                        (estimateInfo?.totalText &&
+                          !/^0(\s*(đ|vnd|vnđ))?$/i.test(String(estimateInfo.totalText).trim()))
+                          ? estimateInfo.totalText
+                          : 'Liên hệ giá phòng'}
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-500">{estimateInfo.modeLabel}</div>
+                      <div className="mt-0.5 text-xs text-slate-500">{estimateInfo?.modeLabel}</div>
                     </div>
                     <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       Không cọc online
@@ -1864,7 +1868,7 @@ export default function AccommodationDetailPage() {
                   className="aspect-[16/10] w-full object-cover"
                 />
                 <div className="p-4">
-                  <div className="text-sm font-extrabold text-teal-700">
+                  <div className="text-sm font-extrabold text-red-700">
                     {stay.price > 0 ? `Từ ${formatVND(stay.price)}/đêm` : 'Xem các hạng phòng'}
                   </div>
                   <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">

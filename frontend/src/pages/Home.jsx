@@ -592,10 +592,15 @@ export default function Home() {
           </div>
         </div>
 
+<<<<<<< Updated upstream
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 sm:px-4 sm:py-3">
           <span className="truncate text-xs font-extrabold text-teal-700 sm:text-sm">
             {item.priceLabel}
           </span>
+=======
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
+          <span className="text-sm font-bold text-red-700">{item.priceLabel}</span>
+>>>>>>> Stashed changes
           <button
             type="button"
             className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95 sm:gap-1.5 sm:px-4 sm:py-2 sm:text-xs"

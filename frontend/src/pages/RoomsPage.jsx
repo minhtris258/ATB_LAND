@@ -552,7 +552,7 @@ export default function RoomsPage() {
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3.5 py-2.5">
-                      <span className="text-xs font-extrabold text-teal-700 sm:text-sm">
+                      <span className="text-xs font-bold text-red-700 sm:text-sm">
                         {item.priceLabel}
                       </span>
                       <button
