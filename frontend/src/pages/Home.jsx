@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import HeroSearch from '../components/layout/user/HeroSearch';
-import NearbyMapSection from '../components/map/NearbyMapSection';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import VIETNAM_LOCALES from '../data/vietnam-locales.json';
-import CustomerFaqSection from '../components/ui/CustomerFaqSection'
+import CustomerFaqSection from '../components/ui/CustomerFaqSection';
 
 const PRIORITY_CITY_ORDER = [
   'Hà Nội',
@@ -139,15 +138,15 @@ function normalizeAccommodation(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-          url: m.url,
-          caption: m.caption || item.title,
-        }))
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
         : [
-          {
-            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-            caption: item.title,
-          },
-        ],
+            {
+              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
     description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
   };
 }
@@ -182,17 +181,25 @@ function normalizeRentalRoom(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-          url: m.url,
-          caption: m.caption || item.title,
-        }))
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
         : [
-          {
-            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-            caption: item.title,
-          },
-        ],
+            {
+              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
     description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
+}
+
+function getViewportTier() {
+  if (typeof window === 'undefined') return 'DESKTOP';
+  const w = window.innerWidth;
+  if (w >= 1024) return 'DESKTOP';
+  if (w >= 768) return 'TABLET';
+  return 'MOBILE';
 }
 
 export default function Home() {
@@ -216,9 +223,8 @@ export default function Home() {
 
   const [showAllFeaturedCities, setShowAllFeaturedCities] = useState(false);
   const [showAllStays, setShowAllStays] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  const [showAllRooms, setShowAllRooms] = useState(false);
+  const [viewportTier, setViewportTier] = useState(getViewportTier);
 
   const showToast = (message) => {
     const id = Date.now() + Math.random();
@@ -230,7 +236,7 @@ export default function Home() {
 
   useEffect(() => {
     const handleResize = () => {
-      setIsDesktop(window.innerWidth >= 1024);
+      setViewportTier(getViewportTier());
     };
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -323,13 +329,21 @@ export default function Home() {
     });
   }, []);
 
+  const cityInitialLimit =
+    viewportTier === 'DESKTOP' ? 8 : viewportTier === 'TABLET' ? 6 : 4;
+
   const visibleFeaturedCities = useMemo(() => {
-    return showAllFeaturedCities ? featuredCitiesAll : featuredCitiesAll.slice(0, 8);
-  }, [featuredCitiesAll, showAllFeaturedCities]);
+    return showAllFeaturedCities
+      ? featuredCitiesAll
+      : featuredCitiesAll.slice(0, cityInitialLimit);
+  }, [featuredCitiesAll, showAllFeaturedCities, cityInitialLimit]);
 
   const availableDistricts = useMemo(() => {
     const fromListings = listings
-      .filter((item) => city === 'ALL' || String(item.city || '').toLowerCase().includes(city.toLowerCase()))
+      .filter(
+        (item) =>
+          city === 'ALL' || String(item.city || '').toLowerCase().includes(city.toLowerCase())
+      )
       .map((item) => item.district)
       .filter(Boolean);
 
@@ -338,10 +352,10 @@ export default function Home() {
       city === 'ALL'
         ? rawList
         : rawList.filter((loc) =>
-          [loc.Name, loc.FullName]
-            .filter(Boolean)
-            .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
-        );
+            [loc.Name, loc.FullName]
+              .filter(Boolean)
+              .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
+          );
 
     const fromLocales = matchedLocales.flatMap((loc) => {
       const subItems = Array.isArray(loc.Districts)
@@ -486,11 +500,27 @@ export default function Home() {
 
   useEffect(() => {
     setShowAllStays(false);
-  }, [stays.length, category, city, district, priceRange, selectedAmenities, onlySaved, sortBy]);
+    setShowAllRooms(false);
+  }, [
+    stays.length,
+    rooms.length,
+    category,
+    city,
+    district,
+    priceRange,
+    selectedAmenities,
+    onlySaved,
+    sortBy,
+  ]);
 
-  const staysLimit = isDesktop ? 16 : 8;
-  const visibleStays = showAllStays ? stays : stays.slice(0, staysLimit);
-  const hasMoreStays = stays.length > staysLimit;
+  const cardsInitialLimit =
+    viewportTier === 'DESKTOP' ? 12 : viewportTier === 'TABLET' ? 9 : 6;
+
+  const visibleRooms = showAllRooms ? rooms : rooms.slice(0, cardsInitialLimit);
+  const hasMoreRooms = rooms.length > cardsInitialLimit;
+
+  const visibleStays = showAllStays ? stays : stays.slice(0, cardsInitialLimit);
+  const hasMoreStays = stays.length > cardsInitialLimit;
 
   const handleGoToDetail = (item) => {
     navigate(getDetailRoute(item));
@@ -512,10 +542,11 @@ export default function Home() {
         className="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:border-teal-500 hover:shadow-lg"
       >
         <div>
-          <div className="relative h-48 overflow-hidden bg-slate-100">
+          <div className="relative h-40 overflow-hidden bg-slate-100 sm:h-44 lg:h-48">
             <img
               src={cover}
               alt={item.title}
+              loading="lazy"
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
             <button
@@ -523,7 +554,7 @@ export default function Home() {
               onClick={(e) => toggleSaved(item, e)}
               disabled={savingId === item.id}
               aria-label="Lưu yêu thích"
-              className="absolute right-3 top-3 rounded-full bg-white/90 p-2 shadow-sm transition hover:bg-white disabled:opacity-60"
+              className="absolute right-2.5 top-2.5 rounded-full bg-white/95 p-2 shadow-sm transition hover:bg-white active:scale-95 disabled:opacity-60 sm:right-3 sm:top-3"
             >
               <svg
                 className={`h-4 w-4 ${isSaved ? 'fill-current text-rose-500' : 'text-slate-400'}`}
@@ -537,20 +568,22 @@ export default function Home() {
             </button>
           </div>
 
-          <div className="p-4">
-            <div className="mb-1.5 flex justify-between text-xs font-semibold text-slate-500">
-              <span>{[item.district, item.city].filter(Boolean).join(', ')}</span>
-              <span>{item.area} m²</span>
+          <div className="p-3.5 sm:p-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 sm:text-xs">
+              <span className="line-clamp-1">
+                {[item.district, item.city].filter(Boolean).join(', ')}
+              </span>
+              <span className="shrink-0">{item.area} m²</span>
             </div>
-            <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition group-hover:text-teal-700">
+            <h3 className="line-clamp-2 text-sm font-bold text-slate-900 transition group-hover:text-teal-700 sm:text-base">
               {item.title}
             </h3>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-3">
               {(item.amenities || []).slice(0, 3).map((am) => (
                 <span
                   key={am}
-                  className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                  className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 sm:text-[11px]"
                 >
                   {am}
                 </span>
@@ -559,11 +592,13 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-4 py-3">
-          <span className="text-sm font-extrabold text-teal-700">{item.priceLabel}</span>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <span className="truncate text-xs font-extrabold text-teal-700 sm:text-sm">
+            {item.priceLabel}
+          </span>
           <button
             type="button"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95 sm:gap-1.5 sm:px-4 sm:py-2 sm:text-xs"
           >
             Xem chi tiết <span>→</span>
           </button>
@@ -574,12 +609,12 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-      {/* Toast */}
-      <div className="pointer-events-none fixed right-4 top-5 z-50 flex w-full max-w-sm flex-col gap-2">
+      {/* Toast thông báo */}
+      <div className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4 sm:top-5 sm:w-full sm:max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg sm:text-sm"
+            className="w-full rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg sm:w-auto sm:text-sm"
           >
             {t.message}
           </div>
@@ -603,25 +638,29 @@ export default function Home() {
         onSearchSubmit={handleSearchSubmit}
       />
 
-      {/* <NearbyMapSection /> */}
-
-      {/* 3. THÀNH PHỐ NỔI BẬT (4 ô / hàng, mặc định 2 hàng = 8 thành phố) */}
-      <section id="thanh-pho-noi-bat" className="border-b border-slate-200 bg-white py-12 sm:py-16">
+      {/* 3. THÀNH PHỐ NỔI BẬT (Mobile 2 cột, Tablet 3 cột, Desktop 4 cột) */}
+      <section
+        id="thanh-pho-noi-bat"
+        className="border-b border-slate-200 bg-white py-8 sm:py-12 lg:py-16"
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="mb-6 flex flex-col justify-between gap-2 sm:mb-8 sm:flex-row sm:items-end sm:gap-3">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
                 Khám phá theo điểm đến
               </span>
-              <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                 Thành phố nổi bật
               </h2>
             </div>
+            <p className="text-xs text-slate-500 sm:text-sm">
+              Chọn nhanh tỉnh/thành phố để lọc phòng trọ &amp; khách sạn
+            </p>
           </div>
 
           <div
             ref={cityScrollRef}
-            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-5"
           >
             {visibleFeaturedCities.map((cityItem) => {
               const count = cityCounts[cityItem.name] ?? 0;
@@ -634,10 +673,10 @@ export default function Home() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') filterByFeaturedCity(cityItem.queryCity);
                   }}
-                  className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition hover:border-teal-500 hover:bg-white hover:shadow-lg"
+                  className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-2.5 transition hover:border-teal-500 hover:bg-white hover:shadow-lg sm:p-3.5 lg:p-4"
                 >
                   <div>
-                    <div className="relative h-42 overflow-hidden rounded-xl bg-slate-200">
+                    <div className="relative h-32 overflow-hidden rounded-xl bg-slate-200 sm:h-36 lg:h-40">
                       <img
                         src={cityItem.image}
                         alt={cityItem.name}
@@ -648,25 +687,29 @@ export default function Home() {
                         }}
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
-                      <div className="absolute left-2.5 top-2.5">
-                        <span className="rounded-lg bg-white/90 px-2 py-0.5 text-[11px] font-bold text-teal-800">
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+                      <div className="absolute left-2 top-2">
+                        <span className="rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-teal-800 sm:rounded-lg sm:px-2 sm:text-[11px]">
                           {cityItem.region}
                         </span>
                       </div>
-                      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 text-white">
-                        <h3 className="truncate text-base font-extrabold">{cityItem.name}</h3>
-                        <span className="shrink-0 rounded-md bg-emerald-500/90 px-2 py-0.5 text-[11px] font-bold">
+                      <div className="absolute bottom-2 left-2 right-2 flex flex-col justify-between gap-1 text-white sm:bottom-2.5 sm:left-2.5 sm:right-2.5 sm:flex-row sm:items-center sm:gap-2">
+                        <h3 className="truncate text-sm font-extrabold sm:text-base">
+                          {cityItem.name}
+                        </h3>
+                        <span className="w-fit shrink-0 rounded-md bg-emerald-500/90 px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px]">
                           {loading ? '...' : `${count} chỗ ở`}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-200/80 pt-2.5 text-xs">
-                    <span className="truncate text-[11px] text-slate-500">{cityItem.fullName}</span>
-                    <span className="shrink-0 font-bold text-teal-700 transition group-hover:translate-x-1">
-                      Xem phòng →
+                  <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-slate-200/80 pt-2 text-xs sm:mt-3 sm:pt-2.5">
+                    <span className="truncate text-[10px] text-slate-500 sm:text-[11px]">
+                      {cityItem.fullName}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-bold text-teal-700 transition group-hover:translate-x-1 sm:text-xs">
+                      Xem →
                     </span>
                   </div>
                 </div>
@@ -674,16 +717,16 @@ export default function Home() {
             })}
           </div>
 
-          {featuredCitiesAll.length > 8 && (
-            <div className="mt-8 flex justify-center">
+          {featuredCitiesAll.length > cityInitialLimit && (
+            <div className="mt-6 flex justify-center sm:mt-8">
               <button
                 type="button"
                 onClick={() => setShowAllFeaturedCities((prev) => !prev)}
-                className="cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:text-sm"
+                className="w-full cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:w-auto sm:text-sm"
               >
                 {showAllFeaturedCities
-                  ? 'Thu gọn về 2 hàng đầu tiên'
-                  : `Xem thêm tất cả thành phố (${featuredCitiesAll.length - 8} địa phương khác)`}
+                  ? 'Thu gọn danh sách thành phố'
+                  : `Xem thêm tất cả thành phố (${featuredCitiesAll.length - cityInitialLimit} địa phương khác)`}
               </button>
             </div>
           )}
@@ -693,36 +736,38 @@ export default function Home() {
       {/* 4. DANH SÁCH CHỖ Ở */}
       <div
         id="danh-sach-cho-o"
-        className="mx-auto max-w-7xl space-y-16 px-4 py-12 sm:px-6 sm:py-16 lg:px-8"
+        className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:space-y-14 sm:px-6 sm:py-12 lg:space-y-16 lg:px-8 lg:py-16"
       >
         {errorMsg && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 sm:text-sm">
             {errorMsg}
           </div>
         )}
 
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:p-5">
+        {/* Thanh tổng hợp & sắp xếp */}
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-xs sm:p-4 md:flex-row md:items-center md:p-5">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
               Cập nhật quỹ phòng theo thời gian thực
             </span>
-            <p className="mt-0.5 text-sm font-bold text-slate-900 sm:text-base">
+            <p className="mt-0.5 text-xs font-bold text-slate-900 sm:text-sm lg:text-base">
               {loading
                 ? 'Đang tải dữ liệu từ hệ thống...'
                 : `Hiển thị ${rooms.length} phòng trọ & căn hộ và ${stays.length} khách sạn, resort & homestay`}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${onlySaved
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
+                onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-200 hover:bg-rose-50'
-                }`}
+              }`}
             >
-              <svg className="h-4 w-4 fill-current text-rose-500" viewBox="0 0 24 24">
+              <svg className="h-4 w-4 shrink-0 fill-current text-rose-500" viewBox="0 0 24 24">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
               </svg>
               <span>Đã lưu ({savedIds.length})</span>
@@ -732,7 +777,7 @@ export default function Home() {
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               aria-label="Sắp xếp chỗ ở"
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-teal-600 sm:text-sm"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-teal-600 sm:w-auto sm:px-3.5 sm:text-sm"
             >
               <option value="featured">Đề xuất nổi bật</option>
               <option value="price-asc">Giá: Thấp đến cao</option>
@@ -743,16 +788,16 @@ export default function Home() {
         </div>
 
         {/* KHU VỰC 1: PHÒNG TRỌ & CĂN HỘ */}
-        <section id="danh-sach-rental-rooms" className="scroll-mt-24">
-          <div className="mb-6 flex flex-col justify-between gap-3 border-b-2 border-teal-600/20 pb-4 sm:flex-row sm:items-end">
+        <section id="danh-sach-rental-rooms" className="scroll-mt-20 sm:scroll-mt-24">
+          <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/20 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
             <div>
-              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-teal-700">
+              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
                 Thuê dài hạn theo tháng • Hẹn lịch xem phòng
               </span>
-              <h2 className="mt-1.5 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                 Phòng trọ &amp; Căn hộ
               </h2>
-              <p className="mt-1 text-sm font-semibold text-teal-700">
+              <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
                 {rooms.length} phòng trọ &amp; căn hộ
               </p>
             </div>
@@ -766,12 +811,28 @@ export default function Home() {
               Đang tải danh sách phòng trọ &amp; căn hộ...
             </div>
           ) : rooms.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {rooms.map(renderCard)}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                {visibleRooms.map(renderCard)}
+              </div>
+
+              {hasMoreRooms && (
+                <div className="mt-6 flex justify-center sm:mt-8">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRooms((prev) => !prev)}
+                    className="w-full cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:w-auto sm:text-sm"
+                  >
+                    {showAllRooms
+                      ? 'Thu gọn danh sách phòng trọ'
+                      : `Xem thêm (${rooms.length - cardsInitialLimit} phòng trọ & căn hộ khác)`}
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center sm:py-12">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Không có phòng trọ &amp; căn hộ phù hợp
               </h3>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
@@ -789,16 +850,16 @@ export default function Home() {
         </section>
 
         {/* KHU VỰC 2: KHÁCH SẠN & RESORT */}
-        <section id="danh-sach-ks-resort" className="scroll-mt-24">
-          <div className="mb-6 flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-4 sm:flex-row sm:items-end">
+        <section id="danh-sach-ks-resort" className="scroll-mt-20 sm:scroll-mt-24">
+          <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
             <div>
-              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-teal-700">
+              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
                 Lưu trú theo đêm • Không thu cọc trước
               </span>
-              <h2 className="mt-1.5 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                 Khách sạn &amp; Resort
               </h2>
-              <p className="mt-1 text-sm font-semibold text-teal-700">
+              <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
                 {stays.length} khách sạn &amp; resort
               </p>
             </div>
@@ -813,27 +874,27 @@ export default function Home() {
             </div>
           ) : stays.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
                 {visibleStays.map(renderCard)}
               </div>
 
               {hasMoreStays && (
-                <div className="mt-8 flex justify-center">
+                <div className="mt-6 flex justify-center sm:mt-8">
                   <button
                     type="button"
                     onClick={() => setShowAllStays((prev) => !prev)}
-                    className="cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:text-sm"
+                    className="w-full cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:w-auto sm:text-sm"
                   >
                     {showAllStays
                       ? 'Thu gọn danh sách'
-                      : `Xem thêm (${stays.length - staysLimit} khách sạn & resort khác)`}
+                      : `Xem thêm (${stays.length - cardsInitialLimit} khách sạn & resort khác)`}
                   </button>
                 </div>
               )}
             </>
           ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-12 text-center">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center sm:py-12">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Không có khách sạn &amp; resort phù hợp
               </h3>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
@@ -852,58 +913,61 @@ export default function Home() {
       </div>
 
       {/* 5. CAM KẾT PHÁP LÝ & DÀNH CHO CHỦ TRỌ */}
-      <section id="danh-cho-chu-tro" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-        <div className="mb-12 rounded-3xl bg-slate-900 p-6 text-white shadow-xl sm:p-10">
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+      <section
+        id="danh-cho-chu-tro"
+        className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-16"
+      >
+        <div className="mb-10 rounded-3xl bg-slate-900 p-5 text-white shadow-xl sm:mb-12 sm:p-8 lg:p-10">
+          <div className="grid grid-cols-1 items-center gap-6 sm:gap-8 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <span className="mb-3 inline-block rounded-full border border-teal-500/30 bg-teal-500/20 px-3 py-1 text-xs font-bold text-teal-300">
+              <span className="mb-3 inline-block rounded-full border border-teal-500/30 bg-teal-500/20 px-3 py-1 text-[11px] font-bold text-teal-300 sm:text-xs">
                 DÀNH CHO CHỦ TRỌ &amp; NHÀ ĐẦU TƯ
               </span>
-              <h2 className="text-2xl font-extrabold leading-snug sm:text-3xl">
+              <h2 className="text-xl font-extrabold leading-snug sm:text-2xl lg:text-3xl">
                 Quản lý phòng trống, bộ sưu tập ảnh &amp; lịch hẹn xem phòng tập trung
               </h2>
-              <p className="mt-3 text-sm text-slate-300 sm:text-base">
+              <p className="mt-3 text-xs leading-relaxed text-slate-300 sm:text-sm lg:text-base">
                 Đăng tin trực tiếp trên giao diện hiện đại, tải nhiều góc ảnh thực tế, bật/tắt trạng thái phòng chỉ với 1 chạm và tiếp nhận lịch hẹn xem phòng rõ ràng.
               </p>
-              <div className="mt-6 flex flex-wrap gap-3">
+              <div className="mt-5 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:flex-wrap sm:gap-3">
                 <button
                   type="button"
                   onClick={() => navigate('/register-enterprise')}
-                  className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-teal-700"
+                  className="w-full rounded-xl bg-teal-600 px-5 py-2.5 text-center text-xs font-bold text-white shadow-md transition hover:bg-teal-700 sm:w-auto sm:text-sm"
                 >
                   Đăng tin cho thuê ngay
                 </button>
                 <a
                   href="#cam-ket-phap-ly"
-                  className="rounded-xl bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
+                  className="w-full rounded-xl bg-white/10 px-5 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-white/20 sm:w-auto sm:text-sm"
                 >
                   Xem quy chế vận hành
                 </a>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:col-span-5">
               <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
                 <div className="text-sm font-bold text-teal-300">Chủ trọ Xác thực</div>
-                <p className="mt-1 text-xs text-slate-200">
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">
                   Gắn huy hiệu uy tín khi xác minh thông tin chủ sở hữu hoặc hợp đồng quản lý.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
                 <div className="text-sm font-bold text-teal-300">Tự động ẩn sau 21 ngày</div>
-                <p className="mt-1 text-xs text-slate-200">
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">
                   Yêu cầu xác nhận còn phòng định kỳ để đảm bảo dữ liệu luôn chính xác.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
                 <div className="text-sm font-bold text-teal-300">Ảnh thực tế đa góc nhìn</div>
-                <p className="mt-1 text-xs text-slate-200">
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">
                   Hiển thị đầy đủ không gian phòng, khu bếp, nhà vệ sinh và ban công trước khi hẹn xem.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
                 <div className="text-sm font-bold text-teal-300">Báo cáo tin sai sự thật</div>
-                <p className="mt-1 text-xs text-slate-200">
+                <p className="mt-1 text-xs leading-relaxed text-slate-200">
                   Cơ chế tiếp nhận phản hồi từ người tìm thuê để kiểm duyệt và xử lý kịp thời.
                 </p>
               </div>
@@ -912,58 +976,59 @@ export default function Home() {
         </div>
 
         <div id="cam-ket-phap-ly" className="pt-2">
-          <div className="mx-auto mb-8 max-w-2xl text-center">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-700">
+          <div className="mx-auto mb-6 max-w-2xl text-center sm:mb-8">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
               Minh bạch &amp; An toàn
             </span>
-            <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            <h2 className="mt-1 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
               Cam kết chống tin ảo &amp; Tuân thủ pháp lý
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-xs text-slate-600 sm:text-sm">
               ATB LAND xây dựng quy chuẩn vận hành rõ ràng, bảo vệ quyền lợi người thuê, chủ trọ và tuân thủ quy định pháp luật tại Việt Nam.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 font-bold text-emerald-600">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-600 sm:mb-4 sm:h-10 sm:w-10">
                 01
               </div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Chống tin ảo &amp; Môi giới mạo danh
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Kiểm duyệt nội dung trước khi đăng, yêu cầu xác thực thông tin chủ cho thuê, tự động ẩn tin sau 21 ngày nếu không xác nhận còn trống và hỗ trợ nút báo cáo tin sai sự thật.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 font-bold text-indigo-600">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-sm font-bold text-indigo-600 sm:mb-4 sm:h-10 sm:w-10">
                 02
               </div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Bảo vệ dữ liệu &amp; Quyền riêng tư
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Thông tin liên hệ, lịch hẹn xem phòng và yêu cầu giữ chỗ được xử lý minh bạch, phục vụ đúng mục đích kết nối chỗ ở và bảo mật theo quy định hiện hành.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 font-bold text-amber-600">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 md:col-span-2 lg:col-span-1">
+              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-sm font-bold text-amber-600 sm:mb-4 sm:h-10 sm:w-10">
                 03
               </div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 Tuân thủ lưu trú &amp; Giao dịch minh bạch
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Khuyến khích xem phòng thực tế hoặc kiểm tra thông tin lưu trú rõ ràng trước khi ký hợp đồng hay thanh toán trực tiếp, không thu cọc giữ chỗ qua nền tảng.
               </p>
             </div>
           </div>
         </div>
       </section>
-      <CustomerFaqSection></CustomerFaqSection>
+
+      <CustomerFaqSection />
     </div>
   );
 }
