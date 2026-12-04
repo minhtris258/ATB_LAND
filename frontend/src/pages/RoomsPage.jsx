@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import SearchFilterForm from '../components/ui/SearchFilterForm';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
@@ -30,6 +30,14 @@ const FALLBACK_ROOMS = [
   },
 ];
 
+const ROOM_PRICE_OPTIONS = [
+  { value: 'ALL', label: 'Mọi mức giá' },
+  { value: 'UNDER_2M', label: 'Dưới 2 triệu / tháng' },
+  { value: '2M_TO_4M', label: '2 – 4 triệu / tháng' },
+  { value: '4M_TO_6M', label: '4 – 6 triệu / tháng' },
+  { value: 'OVER_6M', label: 'Trên 6 triệu / tháng' },
+];
+
 const TYPE_LABELS = {
   BOARDING_ROOM: 'Phòng trọ khép kín',
   BOARDING: 'Phòng trọ khép kín',
@@ -39,6 +47,13 @@ const TYPE_LABELS = {
   WHOLE_HOUSE: 'Nhà nguyên căn',
   SLEEPBOX: 'Sleepbox',
 };
+
+function normalizeRoomTypeParam(rawType) {
+  const upper = String(rawType || 'ALL').trim().toUpperCase();
+  if (upper === 'BOARDING_ROOM') return 'BOARDING';
+  if (upper === 'MINI_APARTMENT') return 'APARTMENT';
+  return upper || 'ALL';
+}
 
 function normalizeRentalRoom(item) {
   const rawType = String(item.category || item.type || 'BOARDING_ROOM').toUpperCase();
@@ -110,15 +125,18 @@ function matchPriceRange(price, range) {
 
 export default function RoomsPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [roomType, setRoomType] = useState('ALL');
-  const [city, setCity] = useState('ALL');
-  const [district, setDistrict] = useState('ALL');
-  const [priceRange, setPriceRange] = useState('ALL');
+  const [roomType, setRoomType] = useState(() =>
+    normalizeRoomTypeParam(searchParams.get('type'))
+  );
+  const [city, setCity] = useState(() => searchParams.get('city') || 'ALL');
+  const [district, setDistrict] = useState(() => searchParams.get('district') || 'ALL');
+  const [priceRange, setPriceRange] = useState(() => searchParams.get('priceRange') || 'ALL');
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [sortBy, setSortBy] = useState('featured');
   const [savedIds, setSavedIds] = useState([]);
@@ -127,6 +145,26 @@ export default function RoomsPage() {
   const [pageSize, setPageSize] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
   const [toasts, setToasts] = useState([]);
+
+  useEffect(() => {
+    setRoomType(normalizeRoomTypeParam(searchParams.get('type')));
+    setCity(searchParams.get('city') || 'ALL');
+    setDistrict(searchParams.get('district') || 'ALL');
+    setPriceRange(searchParams.get('priceRange') || 'ALL');
+    setCurrentPage(1);
+  }, [searchParams]);
+
+  const syncQueryParams = (updates = {}) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, val]) => {
+      if (!val || val === 'ALL') {
+        next.delete(key);
+      } else {
+        next.set(key, val);
+      }
+    });
+    setSearchParams(next, { replace: true });
+  };
 
   const showToast = (message) => {
     const id = Date.now() + Math.random();
@@ -230,6 +268,7 @@ export default function RoomsPage() {
     setOnlySaved(false);
     setSortBy('featured');
     setCurrentPage(1);
+    setSearchParams({}, { replace: true });
   };
 
   const filteredRooms = useMemo(() => {
@@ -248,7 +287,13 @@ export default function RoomsPage() {
       if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
         return false;
       }
-      if (district !== 'ALL' && item.district !== district) return false;
+      if (
+        district !== 'ALL' &&
+        !String(item.district || '').toLowerCase().includes(district.toLowerCase()) &&
+        !String(item.address || '').toLowerCase().includes(district.toLowerCase())
+      ) {
+        return false;
+      }
       if (!matchPriceRange(item.price, priceRange)) return false;
       if (onlySaved && !savedIds.includes(item.id)) return false;
       if (
@@ -318,11 +363,16 @@ export default function RoomsPage() {
                 { key: 'BOARDING', label: 'Phòng trọ khép kín' },
                 { key: 'STUDIO', label: 'Căn hộ Studio' },
                 { key: 'APARTMENT', label: 'Căn hộ dịch vụ' },
+                { key: 'WHOLE_HOUSE', label: 'Nhà nguyên căn' },
+                { key: 'SLEEPBOX', label: 'Sleepbox' },
               ].map((tab) => (
                 <button
                   key={tab.key}
                   type="button"
-                  onClick={() => setRoomType(tab.key)}
+                  onClick={() => {
+                    setRoomType(tab.key);
+                    syncQueryParams({ type: tab.key });
+                  }}
                   className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
                     roomType === tab.key
                       ? 'bg-teal-700 text-white shadow-2xs'
@@ -336,14 +386,29 @@ export default function RoomsPage() {
 
             <SearchFilterForm
               city={city}
-              onCityChange={(e) => setCity(e.target.value)}
+              onCityChange={(e) => {
+                const nextCity = e.target.value;
+                setCity(nextCity);
+                setDistrict('ALL');
+                syncQueryParams({ city: nextCity, district: 'ALL' });
+              }}
               district={district}
-              onDistrictChange={setDistrict}
+              onDistrictChange={(nextDist) => {
+                setDistrict(nextDist);
+                syncQueryParams({ district: nextDist });
+              }}
               priceRange={priceRange}
-              onPriceRangeChange={setPriceRange}
+              onPriceRangeChange={(nextPrice) => {
+                setPriceRange(nextPrice);
+                syncQueryParams({ priceRange: nextPrice });
+              }}
+              priceOptions={ROOM_PRICE_OPTIONS}
               selectedAmenities={selectedAmenities}
               onToggleAmenity={toggleAmenity}
               onResetFilters={resetAllFilters}
+              onSearchSubmit={() =>
+                syncQueryParams({ city, district, priceRange, type: roomType })
+              }
               submitLabel="Tìm phòng trọ phù hợp"
             />
           </div>

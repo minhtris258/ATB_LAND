@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Zap, ChevronDown } from 'lucide-react';
 import SearchFilterForm from '../components/ui/SearchFilterForm';
 import { api, getAuthToken } from '../api';
@@ -16,6 +16,17 @@ const CATEGORY_LABELS = {
   HOMESTAY: 'Homestay',
   RESORT: 'Resort',
 };
+
+const STAY_PRICE_OPTIONS = [
+  { value: 'ALL', label: 'Mọi mức giá' },
+  { value: 'UNDER_500K', label: 'Dưới 500k' },
+  { value: '500K_TO_1M', label: '500k – 1 triệu' },
+  { value: '1M_TO_2M', label: '1 – 2 triệu' },
+  { value: 'OVER_2M', label: 'Trên 2 triệu' },
+  { value: '2M_TO_4M', label: '2 – 4 triệu / đêm' },
+  { value: '4M_TO_6M', label: '4 – 6 triệu / đêm' },
+  { value: 'OVER_6M', label: 'Trên 6 triệu / đêm' },
+];
 
 const CHECKIN_LABELS = {
   RECEPTION_24_7: 'Sảnh lễ tân 24/7',
@@ -97,6 +108,9 @@ function normalizeAccommodation(item) {
       .filter(Boolean)
       .join(', '),
     price: nightly,
+    hourlyBasePrice: hourly,
+    starRating: Number(item.specs?.starRating ?? 0),
+    bookingModes: Array.isArray(item.bookingModes) ? item.bookingModes : [],
     priceLabel: nightly > 0 ? `${formatVND(nightly)} / đêm` : 'Liên hệ giá phòng',
     hourlyPrice:
       hourly > 0
@@ -120,8 +134,16 @@ function normalizeAccommodation(item) {
 function matchPriceRange(price, range) {
   const num = Number(price || 0);
   switch (range) {
+    case 'UNDER_500K':
+      return num > 0 && num < 500000;
+    case '500K_TO_1M':
+      return num >= 500000 && num <= 1000000;
+    case '1M_TO_2M':
+      return num > 1000000 && num <= 2000000;
+    case 'OVER_2M':
+      return num > 2000000;
     case 'UNDER_2M':
-      return num < 2000000;
+      return num > 0 && num < 2000000;
     case '2M_TO_4M':
       return num >= 2000000 && num <= 4000000;
     case '4M_TO_6M':
@@ -136,6 +158,7 @@ function matchPriceRange(price, range) {
 export default function GuesthousesPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const initialCategoryFromPath = useMemo(() => {
     const p = location.pathname.toLowerCase();
@@ -149,9 +172,10 @@ export default function GuesthousesPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [stayType, setStayType] = useState(initialCategoryFromPath);
-  const [city, setCity] = useState('ALL');
-  const [district, setDistrict] = useState('ALL');
-  const [priceRange, setPriceRange] = useState('ALL');
+  const [city, setCity] = useState(() => searchParams.get('city') || 'ALL');
+  const [district, setDistrict] = useState(() => searchParams.get('district') || 'ALL');
+  const [priceRange, setPriceRange] = useState(() => searchParams.get('priceRange') || 'ALL');
+  const [subTypeFilter, setSubTypeFilter] = useState(() => searchParams.get('type') || 'ALL');
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [sortBy, setSortBy] = useState('featured');
   const [savedIds, setSavedIds] = useState([]);
@@ -161,10 +185,31 @@ export default function GuesthousesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [toasts, setToasts] = useState([]);
 
+  // Đồng bộ state khi URL query thay đổi (từ Mega Menu hoặc trình duyệt Back/Forward)
+  useEffect(() => {
+    setCity(searchParams.get('city') || 'ALL');
+    setDistrict(searchParams.get('district') || 'ALL');
+    setPriceRange(searchParams.get('priceRange') || 'ALL');
+    setSubTypeFilter(searchParams.get('type') || 'ALL');
+    setCurrentPage(1);
+  }, [searchParams]);
+
   useEffect(() => {
     setStayType(initialCategoryFromPath);
     setCurrentPage(1);
   }, [initialCategoryFromPath]);
+
+  const syncQueryParams = (updates = {}) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, val]) => {
+      if (!val || val === 'ALL') {
+        next.delete(key);
+      } else {
+        next.set(key, val);
+      }
+    });
+    setSearchParams(next, { replace: true });
+  };
 
   const showToast = (message) => {
     const id = Date.now() + Math.random();
@@ -267,10 +312,12 @@ export default function GuesthousesPage() {
     setCity('ALL');
     setDistrict('ALL');
     setPriceRange('ALL');
+    setSubTypeFilter('ALL');
     setSelectedAmenities([]);
     setOnlySaved(false);
     setSortBy('featured');
     setCurrentPage(1);
+    setSearchParams({}, { replace: true });
   };
 
   const tabCounts = useMemo(() => {
@@ -291,8 +338,38 @@ export default function GuesthousesPage() {
       if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
         return false;
       }
-      if (district !== 'ALL' && item.district !== district) return false;
+      if (
+        district !== 'ALL' &&
+        !String(item.district || '').toLowerCase().includes(district.toLowerCase()) &&
+        !String(item.address || '').toLowerCase().includes(district.toLowerCase())
+      ) {
+        return false;
+      }
       if (!matchPriceRange(item.price, priceRange)) return false;
+
+      if (subTypeFilter && subTypeFilter !== 'ALL') {
+        const sub = subTypeFilter.toUpperCase();
+        const combinedText = `${item.title} ${item.description} ${item.amenities.join(' ')}`.toLowerCase();
+        if (sub === 'HOURLY' && item.hourlyBasePrice <= 0 && !item.bookingModes.includes('HOURLY')) {
+          return false;
+        }
+        if (sub === 'LUXURY' && item.starRating > 0 && item.starRating < 4) {
+          return false;
+        }
+        if (sub === 'DELUXE' && !combinedText.includes('deluxe') && !combinedText.includes('suite')) {
+          return false;
+        }
+        if (sub === 'VILLA' && !combinedText.includes('villa') && !combinedText.includes('bungalow')) {
+          return false;
+        }
+        if (sub === 'BEACH_RESORT' && !combinedText.includes('biển')) {
+          return false;
+        }
+        if (sub === 'VIEW_HOMESTAY' && !combinedText.includes('view') && !combinedText.includes('sông') && !combinedText.includes('biển')) {
+          return false;
+        }
+      }
+
       if (onlySaved && !savedIds.includes(item.id)) return false;
       if (
         selectedAmenities.length > 0 &&
@@ -311,7 +388,18 @@ export default function GuesthousesPage() {
     if (sortBy === 'price-desc') return [...result].sort((a, b) => b.price - a.price);
     if (sortBy === 'area-desc') return [...result].sort((a, b) => b.area - a.area);
     return result;
-  }, [listings, stayType, city, district, priceRange, onlySaved, savedIds, selectedAmenities, sortBy]);
+  }, [
+    listings,
+    stayType,
+    city,
+    district,
+    priceRange,
+    subTypeFilter,
+    onlySaved,
+    savedIds,
+    selectedAmenities,
+    sortBy,
+  ]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -349,7 +437,6 @@ export default function GuesthousesPage() {
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pb-14 pt-10 text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-slate-100 bg-white p-4 text-slate-800 shadow-xl sm:p-6">
-            {/* Thanh menu 3 mục như ảnh */}
             <div
               role="tablist"
               aria-label="Loại hình lưu trú"
@@ -397,16 +484,28 @@ export default function GuesthousesPage() {
             <SearchFilterForm
               city={city}
               onCityChange={(e) => {
-                setCity(e.target.value);
+                const nextCity = e.target.value;
+                setCity(nextCity);
                 setDistrict('ALL');
+                syncQueryParams({ city: nextCity, district: 'ALL' });
               }}
               district={district}
-              onDistrictChange={setDistrict}
+              onDistrictChange={(nextDist) => {
+                setDistrict(nextDist);
+                syncQueryParams({ district: nextDist });
+              }}
               priceRange={priceRange}
-              onPriceRangeChange={setPriceRange}
+              onPriceRangeChange={(nextPrice) => {
+                setPriceRange(nextPrice);
+                syncQueryParams({ priceRange: nextPrice });
+              }}
+              priceOptions={STAY_PRICE_OPTIONS}
               selectedAmenities={selectedAmenities}
               onToggleAmenity={toggleAmenity}
               onResetFilters={resetAllFilters}
+              onSearchSubmit={() =>
+                syncQueryParams({ city, district, priceRange, type: subTypeFilter })
+              }
               submitLabel="Tìm chỗ ở phù hợp"
             />
           </div>
@@ -600,7 +699,6 @@ export default function GuesthousesPage() {
                       >
                         Xem chi tiết →
                       </button>
-                      
                     </div>
                   </article>
                 );
