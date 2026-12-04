@@ -44,9 +44,9 @@ const MEGA_MENU_CONFIG = {
     guideText: 'Quy chế & chống tin ảo',
     guideLink: '/quy-che-phap-ly',
   },
-  '/accommodation': {
+  '/accommodations': {
     label: 'Khách Sạn',
-    basePath: '/accommodation',
+    basePath: '/accommodations',
     typesTitle: 'Theo hình thức đặt',
     types: [
       { label: 'Combo nghỉ theo giờ', value: 'HOURLY' },
@@ -63,7 +63,7 @@ const MEGA_MENU_CONFIG = {
     ctaTitle: 'Đặt phòng linh hoạt theo giờ',
     ctaDesc: 'Chọn khung giờ đến & giờ đi trực quan, xác nhận tức thì và thanh toán tại chỗ.',
     ctaButton: 'Khám phá khách sạn',
-    ctaLink: '/accommodation',
+    ctaLink: '/accommodations',
     guideText: 'Booking tự động 24/7',
     guideLink: '/booking-tu-dong',
   },
@@ -239,7 +239,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
     setUserMenuOpen(false);
     logout();
     navigate('/login');
-  };
+  }; 
 
   const desktopNavClass = ({ isActive }) =>
     `relative inline-flex items-center gap-1 py-2 text-base transition ${
