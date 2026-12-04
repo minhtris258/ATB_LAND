@@ -13,8 +13,11 @@ import {
   ArrowUpRight,
   Search,
   BedDouble,
+  Star,
+  X,
 } from 'lucide-react';
-import { api, API_BASE_URL, getAuthToken } from '../api';
+import { api, getAuthToken } from '../api';
+import { ratingApi } from '../api/ratingApi';
 import { formatVND } from '../lib/utils';
 
 const STATUS_META = {
@@ -29,7 +32,7 @@ const STATUS_META = {
     icon: CheckCircle2,
   },
   CHECKED_IN: {
-    label: 'Đang lưu trú',
+    label: 'Đã nhận phòng',
     badgeClass: 'border-sky-200 bg-sky-50 text-sky-800',
     icon: CheckCircle2,
   },
@@ -43,6 +46,21 @@ const STATUS_META = {
     badgeClass: 'border-rose-200 bg-rose-50 text-rose-700',
     icon: XCircle,
   },
+  REJECTED: {
+    label: 'Đã từ chối',
+    badgeClass: 'border-rose-200 bg-rose-50 text-rose-700',
+    icon: XCircle,
+  },
+  NO_SHOW: {
+    label: 'Khách không đến',
+    badgeClass: 'border-slate-300 bg-slate-200 text-slate-700',
+    icon: AlertCircle,
+  },
+  EXPIRED: {
+    label: 'Hết hạn',
+    badgeClass: 'border-slate-200 bg-slate-100 text-slate-600',
+    icon: AlertCircle,
+  },
 };
 
 const STAY_MODE_LABELS = {
@@ -50,6 +68,12 @@ const STAY_MODE_LABELS = {
   OVERNIGHT: 'Qua đêm',
   DAILY: 'Theo ngày',
 };
+
+function extractEntityId(val) {
+  if (!val) return '';
+  if (typeof val === 'object') return String(val._id || val.id || '');
+  return String(val);
+}
 
 function formatViDate(dateInput) {
   if (!dateInput) return '';
@@ -60,16 +84,24 @@ function formatViDate(dateInput) {
 }
 
 function normalizeBooking(raw) {
-  const bookingType = String(raw.bookingType || (raw.rentalRoomId ? 'VIEWING' : 'STAY')).toUpperCase();
-  const status = String(raw.status || 'PENDING').toUpperCase();
+  const bookingType = String(
+    raw.bookingType || (raw.rentalRoomId ? 'VIEWING' : 'STAY')
+  ).toUpperCase();
+  const status = String(raw.status || 'CONFIRMED').toUpperCase();
 
   const acc = typeof raw.accommodationId === 'object' ? raw.accommodationId : null;
   const rental = typeof raw.rentalRoomId === 'object' ? raw.rentalRoomId : null;
   const room = typeof raw.roomId === 'object' ? raw.roomId : null;
   const pkg = typeof raw.ratePackageId === 'object' ? raw.ratePackageId : null;
 
+  const accommodationId = extractEntityId(raw.accommodationId);
+  const rentalRoomId = extractEntityId(raw.rentalRoomId);
+  const roomId = extractEntityId(raw.roomId);
+  const roomUnitId = extractEntityId(raw.roomUnitId);
+
+  const targetType = rentalRoomId ? 'RENTAL_ROOM' : 'ACCOMMODATION';
   const isViewing = bookingType === 'VIEWING';
-  const targetObj = isViewing ? rental : acc;
+  const targetObj = isViewing ? rental || acc : acc || rental;
 
   const title =
     targetObj?.title ||
@@ -88,21 +120,26 @@ function normalizeBooking(raw) {
 
   const stayMode = String(
     raw.stayBookingMode ||
+      raw.selectedSelection?.bookingMode ||
       raw.overnightOrDailyBooking?.stayMode ||
       (raw.hourlyBooking ? 'HOURLY' : 'OVERNIGHT')
   ).toUpperCase();
 
   let scheduleText = '';
   if (isViewing) {
-    const apptDate = formatViDate(raw.viewingSchedule?.appointmentTime || raw.viewingDate);
+    const apptDate = formatViDate(
+      raw.viewingSchedule?.appointmentTime || raw.viewingDate
+    );
     const slot = raw.viewingSchedule?.timeSlot || '';
     scheduleText = [apptDate, slot].filter(Boolean).join(' • ') || 'Theo lịch hẹn';
   } else if (stayMode === 'HOURLY' && raw.hourlyBooking) {
     const d = formatViDate(raw.hourlyBooking.bookingDate);
     const inT = raw.hourlyBooking.checkInTime || '';
     const outT = raw.hourlyBooking.checkOutTime || '';
-    const hrs = raw.hourlyBooking.durationHours ? ` (${raw.hourlyBooking.durationHours} giờ)` : '';
-    scheduleText = `${d} • ${inT} - ${outT}${hrs}`;
+    const hrs = raw.hourlyBooking.durationHours
+      ? ` (${raw.hourlyBooking.durationHours} giờ)`
+      : '';
+    scheduleText = `${d} • ${inT}${outT ? ` - ${outT}` : ''}${hrs}`;
   } else {
     const od = raw.overnightOrDailyBooking || {};
     const inD = formatViDate(od.checkInDate || raw.checkInDate);
@@ -111,9 +148,13 @@ function normalizeBooking(raw) {
   }
 
   const totalAmount = Number(
-    raw.pricing?.totalCustomerPrice ??
+    raw.profitSummary?.customerTotal ??
+      raw.hourlyBooking?.estimatedTotal ??
+      raw.overnightOrDailyBooking?.estimatedTotal ??
+      raw.pricing?.totalCustomerPrice ??
       raw.totalAmount ??
       raw.totalPrice ??
+      raw.selectedSelection?.customerUnitPrice ??
       pkg?.customerPrice ??
       pkg?.price ??
       rental?.pricing?.monthlyRent ??
@@ -121,13 +162,27 @@ function normalizeBooking(raw) {
   );
 
   const detailUrl = isViewing
-    ? `/rental-rooms/${rental?.slug || rental?._id || raw.rentalRoomId || ''}`
-    : `/accommodation/${acc?.slug || acc?._id || raw.accommodationId || ''}`;
+    ? `/rental-rooms/${rental?.slug || rentalRoomId || ''}`
+    : `/accommodation/${acc?.slug || accommodationId || ''}`;
+
+  const roomDisplay = [
+    raw.selectedSelection?.roomNumber ? `Phòng ${raw.selectedSelection.roomNumber}` : '',
+    room?.name || raw.roomName || '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  const packageDisplay = raw.selectedSelection?.packageName || pkg?.name || raw.packageName || '';
 
   return {
     id: String(raw._id || raw.id),
     bookingCode: raw.bookingCode || String(raw._id || '').slice(-8).toUpperCase(),
     bookingType,
+    targetType,
+    accommodationId,
+    rentalRoomId,
+    roomId,
+    roomUnitId,
     isViewing,
     stayMode,
     stayModeLabel: isViewing ? 'Hẹn xem phòng' : STAY_MODE_LABELS[stayMode] || stayMode,
@@ -135,12 +190,13 @@ function normalizeBooking(raw) {
     title,
     address,
     coverImage,
-    roomName: room?.name || raw.roomName || '',
-    packageName: pkg?.name || raw.packageName || '',
+    roomName: roomDisplay,
+    packageName: packageDisplay,
     scheduleText,
     totalAmount,
     detailUrl,
-    note: raw.note || raw.customerNote || '',
+    note: raw.note || raw.viewingSchedule?.note || raw.customerNote || '',
+    cancelReason: raw.cancelReason || '',
     createdAt: raw.createdAt ? formatViDate(raw.createdAt) : '',
   };
 }
@@ -152,11 +208,19 @@ export default function BookingPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'STAY' | 'VIEWING'
+  const [typeFilter, setTypeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [keyword, setKeyword] = useState('');
   const [cancellingId, setCancellingId] = useState('');
+  const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
   const [toasts, setToasts] = useState([]);
+
+  // Modal đánh giá đơn đã hoàn thành
+  const [ratingTarget, setRatingTarget] = useState(null);
+  const [ratingScore, setRatingScore] = useState(5);
+  const [ratingTitle, setRatingTitle] = useState('');
+  const [ratingComment, setRatingComment] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
 
   function showToast(message, isError = false) {
     const id = Date.now() + Math.random();
@@ -174,24 +238,23 @@ export default function BookingPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      let res = null;
-      if (typeof api.bookings?.getMyBookings === 'function') {
-        res = await api.bookings.getMyBookings();
-      } else if (typeof api.bookings?.getAll === 'function') {
-        res = await api.bookings.getAll();
-      } else {
-        const rawFetch = await fetch(`${API_BASE_URL}/bookings/my-bookings`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        res = await rawFetch.json();
-      }
+      const [bookingRes, ratingRes] = await Promise.all([
+        api.bookings.getAll(),
+        ratingApi.getAll({ limit: 200 }).catch(() => ({ data: [] })),
+      ]);
 
-      const rawList = Array.isArray(res?.data)
-        ? res.data
-        : Array.isArray(res)
-          ? res
+      const rawList = Array.isArray(bookingRes?.data)
+        ? bookingRes.data
+        : Array.isArray(bookingRes)
+          ? bookingRes
           : [];
       setBookings(rawList.map(normalizeBooking));
+
+      const rawRatings = Array.isArray(ratingRes?.data) ? ratingRes.data : [];
+      const doneIds = rawRatings
+        .map((r) => extractEntityId(r.bookingId))
+        .filter(Boolean);
+      setReviewedBookingIds(doneIds);
     } catch (err) {
       setErrorMsg(err?.message || 'Không thể tải danh sách đặt chỗ của bạn.');
     } finally {
@@ -210,29 +273,21 @@ export default function BookingPage() {
     );
     if (!confirmed) return;
 
-    const token = getAuthToken();
     setCancellingId(item.id);
     try {
-      if (typeof api.bookings?.cancel === 'function') {
-        await api.bookings.cancel(item.id);
-      } else if (typeof api.bookings?.updateStatus === 'function') {
-        await api.bookings.updateStatus(item.id, { status: 'CANCELLED' });
-      } else {
-        const res = await fetch(`${API_BASE_URL}/bookings/${item.id}/cancel`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        const json = await res.json().catch(() => null);
-        if (!res.ok || json?.success === false) {
-          throw new Error(json?.message || 'Hủy đơn không thành công.');
-        }
-      }
-
+      await api.bookings.cancel(item.id, {
+        cancelReason: 'Khách hàng hủy đặt chỗ trên hệ thống',
+      });
       setBookings((prev) =>
-        prev.map((b) => (b.id === item.id ? { ...b, status: 'CANCELLED' } : b))
+        prev.map((b) =>
+          b.id === item.id
+            ? {
+                ...b,
+                status: 'CANCELLED',
+                cancelReason: 'Khách hàng hủy đặt chỗ trên hệ thống',
+              }
+            : b
+        )
       );
       showToast(`Đã hủy thành công mã ${item.bookingCode}.`);
     } catch (err) {
@@ -242,13 +297,65 @@ export default function BookingPage() {
     }
   }
 
+  function openRatingModal(item) {
+    setRatingTarget(item);
+    setRatingScore(5);
+    setRatingTitle('');
+    setRatingComment('');
+  }
+
+  async function handleSubmitRating(e) {
+    e.preventDefault();
+    if (!ratingTarget || submittingRating) return;
+
+    const cleanComment = ratingComment.trim();
+    if (!cleanComment) {
+      showToast('Vui lòng nhập nội dung đánh giá.', true);
+      return;
+    }
+
+    setSubmittingRating(true);
+    try {
+      const payload = {
+        targetType: ratingTarget.targetType,
+        ...(ratingTarget.targetType === 'ACCOMMODATION'
+          ? {
+              accommodationId: ratingTarget.accommodationId,
+              ...(ratingTarget.roomId ? { roomId: ratingTarget.roomId } : {}),
+              ...(ratingTarget.roomUnitId ? { roomUnitId: ratingTarget.roomUnitId } : {}),
+            }
+          : {
+              rentalRoomId: ratingTarget.rentalRoomId,
+            }),
+        bookingId: ratingTarget.id,
+        overallScore: Number(ratingScore),
+        title: ratingTitle.trim(),
+        comment: cleanComment,
+      };
+
+      const createFn = api.ratings?.create || ratingApi.create;
+      await createFn(payload);
+
+      setReviewedBookingIds((prev) =>
+        prev.includes(ratingTarget.id) ? prev : [...prev, ratingTarget.id]
+      );
+      setRatingTarget(null);
+      showToast(`Đã gửi đánh giá ${ratingScore}★ cho đơn #${ratingTarget.bookingCode}!`);
+    } catch (err) {
+      showToast(err?.message || 'Không thể gửi đánh giá lúc này.', true);
+    } finally {
+      setSubmittingRating(false);
+    }
+  }
+
   const stats = useMemo(() => {
     return {
       total: bookings.length,
       stay: bookings.filter((b) => !b.isViewing).length,
       viewing: bookings.filter((b) => b.isViewing).length,
-      active: bookings.filter((b) => ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(b.status))
-        .length,
+      active: bookings.filter((b) =>
+        ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(b.status)
+      ).length,
     };
   }, [bookings]);
 
@@ -263,7 +370,8 @@ export default function BookingPage() {
           b.bookingCode.toLowerCase().includes(q) ||
           b.title.toLowerCase().includes(q) ||
           b.address.toLowerCase().includes(q) ||
-          b.roomName.toLowerCase().includes(q);
+          b.roomName.toLowerCase().includes(q) ||
+          b.packageName.toLowerCase().includes(q);
         if (!matched) return false;
       }
       return true;
@@ -285,6 +393,98 @@ export default function BookingPage() {
           </div>
         ))}
       </div>
+
+      {/* Modal đánh giá sau khi hoàn thành */}
+      {ratingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Đánh giá trải nghiệm #{ratingTarget.bookingCode}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">{ratingTarget.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRatingTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitRating} className="mt-4 space-y-4 text-xs">
+              <div>
+                <label className="mb-1.5 block font-bold text-slate-700">Chọn số sao</label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = star <= ratingScore;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setRatingScore(star)}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-extrabold transition ${
+                          active
+                            ? 'border-amber-400 bg-amber-50 text-amber-700'
+                            : 'border-slate-200 bg-white text-slate-400 hover:border-amber-300'
+                        }`}
+                      >
+                        <Star
+                          size={14}
+                          className={active ? 'fill-amber-400 text-amber-500' : ''}
+                        />
+                        <span>{star}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Tiêu đề (tùy chọn)</label>
+                <input
+                  type="text"
+                  value={ratingTitle}
+                  onChange={(e) => setRatingTitle(e.target.value)}
+                  placeholder="VD: Phòng sạch sẽ, chủ nhà hỗ trợ nhiệt tình..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-bold text-slate-700">Nhận xét chi tiết *</label>
+                <textarea
+                  rows={3}
+                  required
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                  placeholder="Chia sẻ trải nghiệm thực tế của bạn sau khi lưu trú hoặc xem phòng..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setRatingTarget(null)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRating}
+                  className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-amber-600 disabled:opacity-60"
+                >
+                  {submittingRating ? 'Đang gửi...' : 'Gửi đánh giá'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Header trang quản lý đặt phòng & lịch hẹn */}
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pb-12 pt-10 text-white">
@@ -389,11 +589,10 @@ export default function BookingPage() {
             <span className="text-xs font-bold text-slate-500">Trạng thái:</span>
             {[
               { key: 'ALL', label: 'Tất cả' },
-              { key: 'PENDING', label: 'Chờ xác nhận' },
-              { key: 'CONFIRMED', label: 'Đã xác nhận' },
-              { key: 'CHECKED_IN', label: 'Đang lưu trú' },
-              { key: 'COMPLETED', label: 'Hoàn thành' },
-              { key: 'CANCELLED', label: 'Đã hủy' },
+              ...Object.entries(STATUS_META).map(([key, meta]) => ({
+                key,
+                label: meta.label,
+              })),
             ].map((st) => (
               <button
                 key={st.key}
@@ -419,9 +618,15 @@ export default function BookingPage() {
         ) : filteredBookings.length > 0 ? (
           <div className="space-y-4">
             {filteredBookings.map((item) => {
-              const stMeta = STATUS_META[item.status] || STATUS_META.PENDING;
+              const stMeta = STATUS_META[item.status] || STATUS_META.CONFIRMED;
               const StatusIcon = stMeta.icon;
               const canCancel = item.status === 'PENDING' || item.status === 'CONFIRMED';
+              const canReview =
+                item.status === 'COMPLETED' &&
+                !reviewedBookingIds.includes(item.id) &&
+                (item.accommodationId || item.rentalRoomId);
+              const alreadyReviewed =
+                item.status === 'COMPLETED' && reviewedBookingIds.includes(item.id);
 
               return (
                 <article
@@ -493,6 +698,12 @@ export default function BookingPage() {
                             </span>
                           )}
                         </div>
+
+                        {item.status === 'CANCELLED' && item.cancelReason && (
+                          <p className="text-xs font-medium text-rose-600">
+                            Lý do hủy: {item.cancelReason}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -513,6 +724,24 @@ export default function BookingPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {canReview && (
+                          <button
+                            type="button"
+                            onClick={() => openRatingModal(item)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-amber-600"
+                          >
+                            <Star size={13} className="fill-white" />
+                            <span>Đánh giá</span>
+                          </button>
+                        )}
+
+                        {alreadyReviewed && (
+                          <span className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                            <Star size={13} className="fill-amber-400 text-amber-500" />
+                            <span>Đã đánh giá</span>
+                          </span>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => navigate(item.detailUrl)}

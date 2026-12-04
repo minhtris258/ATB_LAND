@@ -128,3 +128,33 @@ export async function toggleSavedListing(req, res) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
+export async function getMe(req, res) {
+  try {
+    const currentUserId = String(req.user?.userId || req.user?.id || req.user?._id || '');
+    const user = await User.findById(currentUserId).select(
+      '-passwordHash -resetPasswordTokenHash -resetPasswordExpiresAt'
+    );
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
+    }
+
+    const savedList = Array.isArray(user.savedListings) ? user.savedListings : [];
+
+    res.json({
+      success: true,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        status: user.status,
+        savedListings: savedList,
+        hostProfile: user.hostProfile,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}

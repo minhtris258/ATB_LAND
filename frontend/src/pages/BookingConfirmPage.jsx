@@ -255,7 +255,7 @@ export default function BookingConfirmPage() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <h3 className="line-clamp-1 text-base font-extrabold text-slate-900">
+                  <h3 className="line-clamp-1 text-base font-bold text-slate-900">
                     {draft?.title}
                   </h3>
                   <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
@@ -268,7 +268,7 @@ export default function BookingConfirmPage() {
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         {isViewing ? 'NGÀY HẸN' : 'NHẬN PHÒNG'}
                       </div>
-                      <div className="mt-0.5 text-xs font-extrabold text-slate-800">
+                      <div className="mt-0.5 text-xs font-bold text-slate-800">
                         {checkInSummary}
                       </div>
                     </div>
@@ -277,7 +277,7 @@ export default function BookingConfirmPage() {
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         {isViewing ? 'HÌNH THỨC' : 'TRẢ PHÒNG'}
                       </div>
-                      <div className="mt-0.5 text-xs font-extrabold text-slate-800">
+                      <div className="mt-0.5 text-xs font-bold text-slate-800">
                         {checkOutSummary}
                       </div>
                     </div>
@@ -286,7 +286,7 @@ export default function BookingConfirmPage() {
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         {isViewing ? 'SỐ LƯỢNG' : 'PHÒNG'}
                       </div>
-                      <div className="mt-0.5 text-xs font-extrabold text-slate-800">
+                      <div className="mt-0.5 text-xs font-bold text-slate-800">
                         {roomCountOrType}
                       </div>
                     </div>
@@ -298,7 +298,7 @@ export default function BookingConfirmPage() {
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         ĐIỆN THOẠI
                       </div>
-                      <div className="mt-0.5 truncate text-xs font-extrabold text-slate-800">
+                      <div className="mt-0.5 truncate text-xs font-bold text-slate-800">
                         {confirmedBooking.guestPhone}
                       </div>
                     </div>
@@ -307,7 +307,7 @@ export default function BookingConfirmPage() {
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         {confirmedBooking.guestEmail ? 'EMAIL' : 'TỔNG THANH TOÁN'}
                       </div>
-                      <div className="mt-0.5 truncate text-xs font-extrabold text-slate-800">
+                      <div className="mt-0.5 truncate text-xs font-bold text-slate-800">
                         {confirmedBooking.guestEmail
                           ? confirmedBooking.guestEmail.toUpperCase()
                           : totalDisplay}
@@ -322,8 +322,8 @@ export default function BookingConfirmPage() {
             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:px-9">
               <button
                 type="button"
-                onClick={() => navigate('/bookings')}
-                className="w-full rounded-full bg-slate-500 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-slate-600 sm:w-auto"
+                onClick={() => navigate('/my-bookings')}
+                className="w-full rounded-full bg-slate-500 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-teal-600 sm:w-auto"
               >
                 Xem đơn đặt phòng
               </button>
@@ -331,7 +331,7 @@ export default function BookingConfirmPage() {
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="w-full rounded-full bg-rose-500 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition hover:bg-rose-600 sm:w-auto"
+                className="w-full rounded-full bg-teal-600 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-xs transition hover:bg-teal-700 sm:w-auto"
               >
                 Về trang chủ
               </button>
@@ -545,7 +545,7 @@ export default function BookingConfirmPage() {
                 <strong className="text-slate-800">ATB LAND</strong> hoặc kiểm tra trực tiếp trong mục{' '}
                 <button
                   type="button"
-                  onClick={() => navigate('/bookings')}
+                  onClick={() => navigate('/my-bookings')}
                   className="font-bold text-teal-700 hover:underline"
                 >
                   Đơn đặt phòng của tôi

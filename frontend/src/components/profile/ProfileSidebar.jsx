@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   User,
   KeyRound,
-  CalendarClock,
   Heart,
   Building2,
   ExternalLink,
@@ -20,8 +19,7 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
       ? [{ id: 'host-profile', label: 'Hồ sơ đối tác Host', icon: Building2 }]
       : []),
     { id: 'security', label: 'Đổi mật khẩu & Bảo mật', icon: KeyRound },
-    { id: 'bookings', label: 'Đơn đặt & Lịch hẹn', icon: CalendarClock },
-    { id: 'saved', label: 'Chỗ ở đã lưu', icon: Heart },
+    { id: 'saved', label: 'Phòng & chỗ ở đã lưu', icon: Heart },
   ];
 
   const primaryAction =
@@ -42,7 +40,6 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
 
   return (
     <aside className="w-full space-y-3 lg:w-64 lg:shrink-0">
-      {/* 2 nút hành động nhanh trên cùng giống mẫu */}
       <div className="space-y-2">
         <button
           type="button"
@@ -62,7 +59,6 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
         </button>
       </div>
 
-      {/* Khối menu điều hướng */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs">
         <nav className="space-y-1">
           {navItems.map((item) => {
@@ -75,11 +71,11 @@ export default function ProfileSidebar({ role, activeSection, onSelectSection, o
                 onClick={() => onSelectSection(item.id)}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                   active
-                    ? 'bg-blue-50 font-bold bg-teal-700 text-white'
+                    ? 'bg-teal-700 font-bold text-white'
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
-                <Icon size={17} className={active ? 'bg-teal-700' : 'text-slate-400'} />
+                <Icon size={17} className={active ? 'text-white' : 'text-slate-400'} />
                 <span>{item.label}</span>
               </button>
             );

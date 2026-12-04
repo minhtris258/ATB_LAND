@@ -5,6 +5,7 @@ import NearbyMapSection from '../components/map/NearbyMapSection';
 import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import VIETNAM_LOCALES from '../data/vietnam-locales.json';
+import CustomerFaqSection from '../components/ui/CustomerFaqSection'
 
 const PRIORITY_CITY_ORDER = [
   'Hà Nội',
@@ -962,31 +963,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-      <section className='mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8'>
-        <div className='text-sm'>
-          <h2 className='font-bold text-2xl text-teal-600'> Hỏi đáp Khách Hàng</h2>
-          <p className='font-bold'>K: 1. ATB LAND là gì?</p>
-          <p className='text-zinc-700 py-1'>A: ATB LAND là nền tảng cung cấp thông tin về phòng trọ, nhà cho thuê, căn hộ, khách sạn và homestay, giúp người có nhu cầu thuê dễ dàng tìm kiếm và kết nối với người cho thuê.</p>
-          <p className='font-bold'>K: 2. Có thể tìm phòng trọ ở những tỉnh, thành nào trên ATB LAND?</p>
-          <p className='text-zinc-700 py-1'>A: ATB LAND cung cấp thông tin phòng trọ tại nhiều tỉnh, thành trên cả nước. Người dùng có thể lựa chọn khu vực cụ thể để tìm kiếm những tin phù hợp với nhu cầu.</p>
-          <p className='font-bold'>K: 3. ATB LAND có những loại hình chỗ ở nào?</p>
-          <p className='text-zinc-700 py-1'>A: Bạn có thể tìm phòng trọ, nhà nguyên căn, căn hộ cho thuê, khách sạn và homestay trên hệ thống ATB LAND.</p>
-          <p className='font-bold'>K: 4. Có thể tìm phòng theo quận, huyện hoặc vị trí không?</p>
-          <p className='text-zinc-700 py-1'>A: Có. ATB LAND hỗ trợ tìm kiếm theo tỉnh/thành, quận/huyện và vị trí, giúp người thuê thu hẹp phạm vi tìm kiếm và dễ dàng tìm phòng gần trường học, nơi làm việc hoặc khu vực mong muốn.</p>
-          <p className='font-bold'>K: 5. Có thể tìm phòng trên ATB LAND theo mức giá không?</p>
-          <p className='text-zinc-700 py-1'>A: Có. Khi tìm phòng, bạn có thể tham khảo thông tin giá thuê được chủ trọ cung cấp trong từng tin đăng để lựa chọn những phòng phù hợp với ngân sách.</p>
-          <p className='font-bold'>K: 6. Thông tin phòng trọ trên ATB LAND có được cập nhật thường xuyên không?</p>
-          <p className='text-zinc-700 py-1'>A: ATB LAND xây dựng hệ thống để người cho thuê đăng và cập nhật thông tin phòng. Người tìm phòng nên ưu tiên những tin mới và xác nhận lại tình trạng phòng trực tiếp với chủ trọ trước khi thuê.</p>
-          <p className='font-bold'>K: 7. Có cần đăng ký tài khoản để tìm phòng trọ không?</p>
-          <p className='text-zinc-700 py-1'>A: Theo quy chế của ATB LAND, người thuê đăng ký tài khoản để tìm hiểu thông tin phòng trọ, nhà cho thuê và chỗ ở ghép.</p>
-          <p className='font-bold'>K: 8. Có nên đi xem phòng trước khi quyết định thuê không?</p>
-          <p className='text-zinc-700 py-1'>A: Có. ATB LAND khuyến nghị người thuê tìm hiểu kỹ thông tin, liên hệ với người cho thuê và đến xem phòng trực tiếp trước khi đưa ra quyết định thuê.</p>
-          <p className='font-bold'>K: 9. ATB LAND có trực tiếp cho thuê phòng không?</p>
-          <p className='text-zinc-700 py-1'>A: Không. ATB LAND là nền tảng cung cấp thông tin và kết nối người tìm trọ với người cho thuê. Việc thuê phòng, giá thuê, tiền cọc và hợp đồng sẽ do người thuê và người cho thuê trực tiếp thỏa thuận.</p>
-
-
-        </div>
-      </section>
+      <CustomerFaqSection></CustomerFaqSection>
     </div>
   );
 }

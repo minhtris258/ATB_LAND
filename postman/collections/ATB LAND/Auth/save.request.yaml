@@ -1,0 +1,10 @@
+$kind: http-request
+url: http://0.0.0.0:5000/api/auth/login
+method: POST
+body:
+  type: json
+  content: "{\"email\":\"host1@atbland.vn\",\r
+
+    \"password\":\"123456\"}"
+examples: .resources/save.resources/examples
+order: 2321

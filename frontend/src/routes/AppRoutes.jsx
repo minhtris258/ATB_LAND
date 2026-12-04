@@ -64,8 +64,8 @@ export default function AppRoutes() {
         <Route path="accommodation/:slug" element={<AccommodationDetailPage />} />
         <Route path="quy-che-phap-ly" element={<LegalPage />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="bookings" element={<BookingPage />} />
-        <Route path="/booking/confirm" element={<BookingConfirmPage />} />
+        <Route path="my-bookings" element={<BookingPage />} />
+        <Route path="booking/confirm" element={<BookingConfirmPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
 
