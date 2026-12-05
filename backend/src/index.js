@@ -18,7 +18,6 @@ import mapRoutes from './routes/mapRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 
-
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/atb_land';
@@ -29,7 +28,19 @@ app.use(cors({ origin: '*' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(morgan('dev'));
 
-// Docker Compose Healthcheck
+// Middleware đảm bảo DB đã kết nối trước khi xử lý API (hữu ích cho môi trường serverless)
+app.use(async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      await connectDatabase(MONGO_URI);
+    }
+    next();
+  } catch (err) {
+    res.status(500).json({ success: false, message: `Lỗi kết nối MongoDB: ${err.message}` });
+  }
+});
+
+// Healthcheck
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'OK',
@@ -52,14 +63,18 @@ app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api', userRoutes);
 
-// Khởi chạy kết nối MongoDB & Server
-connectDatabase(MONGO_URI)
-  .then(() => {
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0.0:${PORT}`);
+// Chỉ listen khi chạy local / Docker (không chạy trên Vercel)
+if (!process.env.VERCEL) {
+  connectDatabase(MONGO_URI)
+    .then(() => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`[ATB LAND] Backend API đang chạy tại http://0.0.0.0:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('[ATB LAND] Lỗi kết nối MongoDB:', err.message);
+      process.exit(1);
     });
-  })
-  .catch((err) => {
-    console.error('[ATB LAND] Lỗi kết nối MongoDB:', err.message);
-    process.exit(1);
-  });
+}
+
+export default app;
