@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createServer } from 'http';
 import app from './src/index.js';
-import { connectDatabase } from './config/db.js';
+import { connectDatabase } from './src/config/db.js';
 
 const PORT = process.env.PORT;
 const MONGO_URI = process.env.MONGO_URI ;
