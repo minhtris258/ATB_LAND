@@ -41,6 +41,9 @@ function findProvince(cityValue) {
 }
 
 export default function SearchFilterForm({
+  keyword,
+  onKeywordChange,
+  searchPlaceholder = 'Tìm đường, phường, quận, khách sạn, phòng trọ...',
   city = 'ALL',
   onCityChange,
   district = 'ALL',
@@ -57,8 +60,19 @@ export default function SearchFilterForm({
   submitLabel = 'Tìm chỗ ở phù hợp',
   showAmenities = true,
 }) {
+  const [internalKeyword, setInternalKeyword] = useState('');
   const [backendAmenities, setBackendAmenities] = useState([]);
   const [showAllAmenities, setShowAllAmenities] = useState(false);
+
+  const currentKeyword = keyword !== undefined ? keyword : internalKeyword;
+
+  const updateKeyword = (nextValue) => {
+    if (typeof onKeywordChange === 'function') {
+      onKeywordChange(nextValue);
+    } else {
+      setInternalKeyword(nextValue);
+    }
+  };
 
   useEffect(() => {
     if (!showAmenities || Array.isArray(amenitiesList)) return;
@@ -125,11 +139,60 @@ export default function SearchFilterForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSearchSubmit?.(e);
+    onSearchSubmit?.(e, currentKeyword);
+  };
+
+  const handleReset = () => {
+    updateKeyword('');
+    onResetFilters?.();
   };
 
   return (
     <form onSubmit={handleSubmit}>
+      <div className="mb-4">
+        <label
+          htmlFor="filter-keyword"
+          className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500"
+        >
+          Từ khóa tìm kiếm
+        </label>
+        <div className="relative">
+          <svg
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 105.5 5.5a7.5 7.5 0 0011.15 11.15z"
+            />
+          </svg>
+          <input
+            id="filter-keyword"
+            type="text"
+            value={currentKeyword}
+            onChange={(e) => updateKeyword(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-9 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/15"
+          />
+          {currentKeyword && (
+            <button
+              type="button"
+              onClick={() => updateKeyword('')}
+              aria-label="Xóa từ khóa"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label
@@ -260,7 +323,7 @@ export default function SearchFilterForm({
           {onResetFilters && (
             <button
               type="button"
-              onClick={onResetFilters}
+              onClick={handleReset}
               className="shrink-0 self-start pt-1 text-xs font-semibold text-slate-500 underline hover:text-teal-700 md:self-auto"
             >
               Đặt lại bộ lọc

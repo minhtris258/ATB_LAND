@@ -93,15 +93,15 @@ function normalizeRentalRoom(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
+          url: m.url,
+          caption: m.caption || item.title,
+        }))
         : [
-            {
-              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-              caption: item.title || 'Phòng trọ & Căn hộ',
-            },
-          ],
+          {
+            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+            caption: item.title || 'Phòng trọ & Căn hộ',
+          },
+        ],
     description:
       item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
@@ -126,6 +126,9 @@ function matchPriceRange(price, range) {
 export default function RoomsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [keyword, setKeyword] = useState(
+    () => searchParams.get('q') || searchParams.get('keyword') || ''
+  );
 
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -151,9 +154,9 @@ export default function RoomsPage() {
     setCity(searchParams.get('city') || 'ALL');
     setDistrict(searchParams.get('district') || 'ALL');
     setPriceRange(searchParams.get('priceRange') || 'ALL');
+    setKeyword(searchParams.get('q') || searchParams.get('keyword') || '');
     setCurrentPage(1);
   }, [searchParams]);
-
   const syncQueryParams = (updates = {}) => {
     const next = new URLSearchParams(searchParams);
     Object.entries(updates).forEach(([key, val]) => {
@@ -260,6 +263,7 @@ export default function RoomsPage() {
   };
 
   const resetAllFilters = () => {
+    setKeyword('');
     setRoomType('ALL');
     setCity('ALL');
     setDistrict('ALL');
@@ -272,6 +276,7 @@ export default function RoomsPage() {
   };
 
   const filteredRooms = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
     const result = listings.filter((item) => {
       if (roomType !== 'ALL') {
         if (roomType === 'BOARDING' && !['BOARDING', 'BOARDING_ROOM'].includes(item.type)) {
@@ -306,6 +311,21 @@ export default function RoomsPage() {
       ) {
         return false;
       }
+
+      if (q) {
+        const matched = [
+          item.title,
+          item.address,
+          item.city,
+          item.district,
+          item.id,
+          item.description,
+        ]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(q));
+        if (!matched) return false;
+      }
+
       return true;
     });
 
@@ -322,6 +342,7 @@ export default function RoomsPage() {
     onlySaved,
     savedIds,
     selectedAmenities,
+    keyword,
     sortBy,
   ]);
 
@@ -373,11 +394,10 @@ export default function RoomsPage() {
                     setRoomType(tab.key);
                     syncQueryParams({ type: tab.key });
                   }}
-                  className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
-                    roomType === tab.key
-                      ? 'bg-teal-700 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700'
-                  }`}
+                  className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${roomType === tab.key
+                    ? 'bg-teal-700 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700'
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -385,6 +405,11 @@ export default function RoomsPage() {
             </div>
 
             <SearchFilterForm
+              keyword={keyword}
+              onKeywordChange={(nextKeyword) => {
+                setKeyword(nextKeyword);
+                setCurrentPage(1);
+              }}
               city={city}
               onCityChange={(e) => {
                 const nextCity = e.target.value;
@@ -406,9 +431,16 @@ export default function RoomsPage() {
               selectedAmenities={selectedAmenities}
               onToggleAmenity={toggleAmenity}
               onResetFilters={resetAllFilters}
-              onSearchSubmit={() =>
-                syncQueryParams({ city, district, priceRange, type: roomType })
-              }
+              onSearchSubmit={(_e, submittedKeyword) => {
+                const kw = (submittedKeyword ?? keyword).trim();
+                syncQueryParams({
+                  city,
+                  district,
+                  priceRange,
+                  type: roomType,
+                  q: kw || 'ALL',
+                });
+              }}
               submitLabel="Tìm phòng trọ phù hợp"
             />
           </div>
@@ -441,11 +473,10 @@ export default function RoomsPage() {
                   key={size}
                   type="button"
                   onClick={() => setPageSize(size)}
-                  className={`rounded-lg px-2.5 py-1.5 transition ${
-                    pageSize === size
-                      ? 'bg-teal-700 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`rounded-lg px-2.5 py-1.5 transition ${pageSize === size
+                    ? 'bg-teal-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   {size} phòng/trang
                 </button>
@@ -455,11 +486,10 @@ export default function RoomsPage() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                onlySaved
-                  ? 'border-rose-300 bg-rose-50 text-rose-600'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
-              }`}
+              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${onlySaved
+                ? 'border-rose-300 bg-rose-50 text-rose-600'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
+                }`}
             >
               <span>Đã lưu ({savedIds.length})</span>
             </button>
@@ -587,11 +617,10 @@ export default function RoomsPage() {
                     key={pageNum}
                     type="button"
                     onClick={() => setCurrentPage(pageNum)}
-                    className={`h-9 min-w-[36px] rounded-xl border px-2.5 text-xs font-bold transition ${
-                      pageNum === safePage
-                        ? 'border-teal-700 bg-teal-700 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
-                    }`}
+                    className={`h-9 min-w-[36px] rounded-xl border px-2.5 text-xs font-bold transition ${pageNum === safePage
+                      ? 'border-teal-700 bg-teal-700 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                      }`}
                   >
                     {pageNum}
                   </button>
