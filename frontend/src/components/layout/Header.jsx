@@ -519,7 +519,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
 
         {activeMegaData && (
           <div
-            onMouseEnter={() => setOpenMegaKey(openMegaData.basePath)}
+            onMouseEnter={() => setOpenMegaKey(activeMegaData.basePath)}
             onMouseLeave={() => setOpenMegaKey(null)}
             className="absolute inset-x-0 top-full z-50 hidden border-t border-slate-100 bg-white shadow-2xl md:block"
           >

@@ -20,7 +20,7 @@ export default function NotFound() {
             404
           </h1>
           <div className="bg-white px-2 text-sm rounded rotate-12 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-lg border border-gray-200 font-bold text-gray-800">
-            Trang Này Éo Tồn Tại
+            Trang Này không Tồn Tại
           </div>
         </div>
 
