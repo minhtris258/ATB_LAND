@@ -46,9 +46,9 @@ const MEGA_MENU_CONFIG = {
     guideText: 'Quy chế & chống tin ảo',
     guideLink: '/quy-che-phap-ly',
   },
-  '/accommodations': {
+  '/hotels': {
     label: 'Khách Sạn',
-    basePath: '/accommodations',
+    basePath: '/hotels',
     typesTitle: 'Theo hình thức đặt',
     types: [
       { label: 'Combo nghỉ theo giờ', value: 'HOURLY' },
@@ -65,13 +65,13 @@ const MEGA_MENU_CONFIG = {
     ctaTitle: 'Đặt phòng linh hoạt theo giờ',
     ctaDesc: 'Chọn khung giờ đến & giờ đi trực quan, xác nhận tức thì và thanh toán tại chỗ.',
     ctaButton: 'Khám phá khách sạn',
-    ctaLink: '/accommodations',
+    ctaLink: '/hotels',
     guideText: 'Booking tự động 24/7',
     guideLink: '/booking-tu-dong',
   },
-  '/homestay': {
+  '/homestays': {
     label: 'Homestay',
-    basePath: '/homestay',
+    basePath: '/homestays',
     typesTitle: 'Phong cách Homestay',
     types: [
       { label: 'Homestay trung tâm phố', value: 'CITY_HOMESTAY' },
@@ -92,9 +92,9 @@ const MEGA_MENU_CONFIG = {
     guideText: 'Đăng ký làm Host ATB LAND',
     guideLink: '/register-enterprise',
   },
-  '/Resort': {
+  '/resorts': {
     label: 'Resort',
-    basePath: '/Resort',
+    basePath: '/resorts',
     typesTitle: 'Loại hình nghỉ dưỡng',
     types: [
       { label: 'Resort ven biển', value: 'BEACH_RESORT' },
@@ -111,7 +111,7 @@ const MEGA_MENU_CONFIG = {
     ctaTitle: 'Kỳ nghỉ dưỡng trọn vẹn',
     ctaDesc: 'Đặt trực tiếp với khu nghỉ dưỡng đối tác, giá minh bạch không phí ẩn.',
     ctaButton: 'Xem tất cả Resort',
-    ctaLink: '/Resort',
+    ctaLink: '/resort',
     guideText: 'Tòa nhà & điểm đến nổi bật',
     guideLink: '/toa-nha-noi-bat',
   },
@@ -119,9 +119,9 @@ const MEGA_MENU_CONFIG = {
 
 const NAV_ITEMS = [
   { label: 'Phòng Trọ', to: '/rental-rooms', hasMega: true },
-  { label: 'Khách Sạn', to: '/accommodations', hasMega: true },
-  { label: 'Homestay', to: '/homestay', hasMega: true },
-  { label: 'Resort', to: '/Resort', hasMega: true },
+  { label: 'Khách Sạn', to: '/hotels', hasMega: true },
+  { label: 'Homestay', to: '/homestays', hasMega: true },
+  { label: 'Resort', to: '/resorts', hasMega: true },
   { label: 'Tòa nhà nổi bật', to: '/toa-nha-noi-bat' },
   { label: 'Booking Tự Động', to: '/booking-tu-dong' },
   { label: 'Quy chế & Pháp lý', to: '/quy-che-phap-ly' },

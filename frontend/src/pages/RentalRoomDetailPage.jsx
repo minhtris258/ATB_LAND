@@ -63,15 +63,15 @@ function normalizeRentalRoom(raw) {
   const gallery =
     Array.isArray(raw.media) && raw.media.length > 0
       ? raw.media.map((m, idx) => ({
-          label: m.caption || `${raw.title} (${idx + 1})`,
-          url: m.url,
-        }))
+        label: m.caption || `${raw.title} (${idx + 1})`,
+        url: m.url,
+      }))
       : [
-          {
-            label: raw.title || 'Phòng trọ & Căn hộ',
-            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-          },
-        ];
+        {
+          label: raw.title || 'Phòng trọ & Căn hộ',
+          url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+        },
+      ];
 
   const hostObj = typeof raw.hostId === 'object' ? raw.hostId : null;
   const hostDisplayName = hostObj
@@ -151,6 +151,7 @@ export default function RentalRoomDetailPage() {
   const [savedIds, setSavedIds] = useState([]);
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [toasts, setToasts] = useState([]);
+
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
@@ -312,9 +313,8 @@ export default function RentalRoomDetailPage() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${
-              t.isError ? 'border-rose-500' : 'border-emerald-500'
-            }`}
+            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${t.isError ? 'border-rose-500' : 'border-emerald-500'
+              }`}
           >
             {t.message}
           </div>
@@ -391,11 +391,10 @@ export default function RentalRoomDetailPage() {
                 e.stopPropagation();
                 setLightboxZoomed((z) => !z);
               }}
-              className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${
-                lightboxZoomed
-                  ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                  : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
-              }`}
+              className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${lightboxZoomed
+                ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
+                : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
+                }`}
             />
 
             {gallery.length > 1 && (
@@ -428,11 +427,10 @@ export default function RentalRoomDetailPage() {
                     setPhotoIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
-                    idx === safePhotoIndex
-                      ? 'scale-105 border-teal-400 opacity-100'
-                      : 'border-transparent opacity-55 hover:opacity-90'
-                  }`}
+                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${idx === safePhotoIndex
+                    ? 'scale-105 border-teal-400 opacity-100'
+                    : 'border-transparent opacity-55 hover:opacity-90'
+                    }`}
                 >
                   <img
                     src={g.url || activeItem?.fallbackImage}
@@ -447,15 +445,15 @@ export default function RentalRoomDetailPage() {
       )}
 
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex flex-col justify-between gap-3 self-start border-b border-slate-200 bg-slate-50 px-5 py-4 text-left sm:px-7 lg:flex-row lg:items-center">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-lg">
+          <div className="flex flex-col justify-between gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-5 py-4 text-left sm:px-7 lg:flex-row lg:items-center">
             <div>
               <button
                 type="button"
-                onClick={() => navigate('/')}
+                onClick={() => navigate(-1)}
                 className="text-xs font-bold text-teal-700 hover:underline"
               >
-                ← Quay lại trang chủ
+                ← Quay lại
               </button>
               <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
                 {loading
@@ -554,17 +552,6 @@ export default function RentalRoomDetailPage() {
                     ✓ Xác thực chính chủ
                   </span>
                 </div>
-
-                <div>
-                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
-                    Mô tả phòng &amp; vị trí
-                  </h2>
-                  <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
-                    Địa chỉ: {activeItem.address}
-                  </p>
-                  <p className="text-sm leading-relaxed text-slate-600">{activeItem.description}</p>
-                </div>
-
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
                   <div className="text-sm font-extrabold text-slate-900">
                     Chi phí &amp; quy định thuê phòng trọ
@@ -590,6 +577,26 @@ export default function RentalRoomDetailPage() {
                     </div>
                   </div>
                 </div>
+
+                <div>
+                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
+                    Mô tả phòng &amp; vị trí
+                  </h2>
+                  <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
+                    Địa chỉ: {activeItem.address}
+                  </p>
+                  <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">
+                    {String(activeItem.description || '')
+                      .replace(/\r\n/g, '\n')
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter(Boolean)
+                      .map((line, idx) => (
+                        <p key={idx}>{line}</p>
+                      ))}
+                  </div>
+                </div>
+
 
                 {activeItem.amenities?.length > 0 && (
                   <div>
@@ -618,8 +625,8 @@ export default function RentalRoomDetailPage() {
                 />
               </div>
 
-              <div className="lg:col-span-4">
-                <div className="sticky top-20 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
+              <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
                   <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
                     <div>
                       <div className="text-2xl font-extrabold text-red-700">

@@ -1373,11 +1373,10 @@ export default function AccommodationDetailPage() {
                 e.stopPropagation();
                 setLightboxZoomed((z) => !z);
               }}
-              className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${
-                lightboxZoomed
-                  ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                  : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
-              }`}
+              className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${lightboxZoomed
+                ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
+                : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
+                }`}
             />
 
             {gallery.length > 1 && (
@@ -1410,11 +1409,10 @@ export default function AccommodationDetailPage() {
                     setPhotoIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
-                    idx === safePhotoIndex
-                      ? 'border-teal-400 opacity-100 scale-105'
-                      : 'border-transparent opacity-55 hover:opacity-90'
-                  }`}
+                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${idx === safePhotoIndex
+                    ? 'border-teal-400 opacity-100 scale-105'
+                    : 'border-transparent opacity-55 hover:opacity-90'
+                    }`}
                 >
                   <img
                     src={g.url || activeItem?.fallbackImage}
@@ -1429,15 +1427,15 @@ export default function AccommodationDetailPage() {
       )}
 
       <section className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-7 lg:flex-row lg:items-center">
+        <div className="rounded-3xl border border-slate-200 bg-white shadow-lg">
+          <div className="flex flex-col justify-between gap-3 rounded-t-3xl border-b border-slate-200 bg-slate-50 px-5 py-4 text-left sm:px-7 lg:flex-row lg:items-center">
             <div>
               <button
                 type="button"
-                onClick={() => navigate('/')}
+                onClick={() => navigate(-1)}
                 className="text-xs font-bold text-teal-700 hover:underline"
               >
-                ← Quay lại trang chủ
+                ← Quay lại
               </button>
               <h1 className="mt-0.5 text-xl font-extrabold text-slate-900 sm:text-2xl">
                 {loading ? 'Đang tải chi tiết cơ sở...' : activeItem?.title || 'Không tìm thấy cơ sở'}
@@ -1445,14 +1443,7 @@ export default function AccommodationDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => navigate('/bookings')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
-              >
-                <ClipboardList size={14} />
-                <span>Đơn đặt phòng</span>
-              </button>
+             
 
               <button
                 type="button"
@@ -1776,8 +1767,8 @@ export default function AccommodationDetailPage() {
                 />
               </div>
 
-              <div className="lg:col-span-4">
-                <div className="relative space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
                   {estimateInfo.roomLabel && (
                     <div className="rounded-xl border border-teal-100 bg-teal-50/70 px-3 py-2 text-xs">
                       <span className="text-slate-500">Hạng phòng đang chọn: </span>
@@ -1789,8 +1780,8 @@ export default function AccommodationDetailPage() {
                     <div>
                       <div className="text-2xl font-extrabold text-red-700">
                         {Number(estimateInfo?.total ?? estimateInfo?.amount ?? estimateInfo?.price ?? 0) > 0 ||
-                        (estimateInfo?.totalText &&
-                          !/^0(\s*(đ|vnd|vnđ))?$/i.test(String(estimateInfo.totalText).trim()))
+                          (estimateInfo?.totalText &&
+                            !/^0(\s*(đ|vnd|vnđ))?$/i.test(String(estimateInfo.totalText).trim()))
                           ? estimateInfo.totalText
                           : 'Liên hệ giá phòng'}
                       </div>
