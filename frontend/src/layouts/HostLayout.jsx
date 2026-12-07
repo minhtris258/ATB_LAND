@@ -1,9 +1,18 @@
-import { Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/layout/host/Sidebar';
 import Header from '../components/layout/host/Header';
 import { useSidebar } from '../hooks/useSidebar';
 
 export default function HostLayout() {
+  const { pathname, search } = useLocation();
+
+useEffect(() => {
+  if ('scrollRestoration' in window.history) {
+    window.history.scrollRestoration = 'manual';
+  }
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+}, [pathname, search]);
   const {
     isMobileOpen,
     toggleMobile,
