@@ -827,6 +827,7 @@ export default function HostAccommodationsPage() {
                 <option value="HOTEL">HOTEL (Khách sạn)</option>
                 <option value="RESORT">RESORT (Khu nghỉ dưỡng)</option>
                 <option value="HOMESTAY">HOMESTAY (Homestay)</option>
+                <option value="VILLA">VILLA (Villa)</option>
               </select>
             </div>
 

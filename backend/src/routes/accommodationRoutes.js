@@ -10,12 +10,12 @@ import {
   getMyAccommodations,
   updateAccommodation,
 } from '../controllers/accommodationController.js';
-import { authenticate, authorize } from '../middlewares/Auth.js';
+import { authenticate, authorize, optionalAuth } from '../middlewares/Auth.js';
 
 const router = Router();
 
-// Public
-router.get('/accommodations', getAccommodations);
+// Public (gắn req.user nếu có token hợp lệ)
+router.get('/accommodations', optionalAuth, getAccommodations);
 router.get('/accommodations/mine', authenticate, getMyAccommodations);
 router.get('/accommodations/:idOrSlug', getAccommodationDetail);
 router.post('/accommodations/:id/report', reportAccommodation);

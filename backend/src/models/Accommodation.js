@@ -7,7 +7,7 @@ const accommodationSchema = new mongoose.Schema(
     slug: { type: String, required: true, unique: true, lowercase: true },
     category: {
       type: String,
-      enum: ['HOTEL', 'RESORT', 'HOMESTAY'],
+      enum: ['HOTEL', 'RESORT', 'HOMESTAY','VILLA'],
       required: true,
     },
     status: {
