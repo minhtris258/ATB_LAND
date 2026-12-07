@@ -1443,7 +1443,7 @@ export default function AccommodationDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-             
+
 
               <button
                 type="button"
@@ -1551,7 +1551,16 @@ export default function AccommodationDetailPage() {
                   <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
                     Địa chỉ: {activeItem.address}
                   </p>
-                  <p className="text-sm leading-relaxed text-slate-600">{activeItem.description}</p>
+                  <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">
+                    {String(activeItem.description || '')
+                      .replace(/\r\n/g, '\n')
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter(Boolean)
+                      .map((line, idx) => (
+                        <p key={idx}>{line}</p>
+                      ))}
+                  </div>
                 </div>
 
                 {activeItem.roomGroups?.length > 0 && (

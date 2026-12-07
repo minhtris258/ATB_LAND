@@ -862,6 +862,7 @@ export default function AccommodationsPage() {
             <option value="HOTEL">Khách sạn (HOTEL)</option>
             <option value="RESORT">Resort (RESORT)</option>
             <option value="HOMESTAY">Homestay (HOMESTAY)</option>
+            <option value="VILLA">Villa (VILLA)</option>
           </select>
           <select
             value={statusFilter}
@@ -931,6 +932,7 @@ export default function AccommodationsPage() {
                 <option value="HOTEL">HOTEL (Khách sạn)</option>
                 <option value="RESORT">RESORT (Khu nghỉ dưỡng)</option>
                 <option value="HOMESTAY">HOMESTAY (Homestay)</option>
+                <option value="VILLA">VILLA (Villa)</option>
               </select>
             </div>
 
