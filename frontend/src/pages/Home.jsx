@@ -5,6 +5,7 @@ import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 import VIETNAM_LOCALES from '../data/vietnam-locales.json';
 import CustomerFaqSection from '../components/ui/CustomerFaqSection';
+import NearbyMapSection from '../components/map/NearbyMapSection';
 
 const PRIORITY_CITY_ORDER = [
   'Hà Nội',
@@ -21,6 +22,65 @@ const PRIORITY_CITY_ORDER = [
 
 const FALLBACK_CITY_IMAGE =
   'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=800&q=80';
+
+const ACCOMMODATION_CATEGORY_LABELS = {
+  HOMESTAY: 'Homestay',
+  HOTEL: 'Khách sạn',
+  RESORT: 'Resort',
+};
+
+const CHECKIN_LABELS = {
+  RECEPTION_24_7: 'Sảnh lễ tân 24/7',
+  SELF_CHECKIN: 'Tự check-in',
+  CONTACT_HOST: 'Liên hệ chủ nhà',
+  EXPRESS_CHECKIN: 'Check-in nhanh',
+};
+
+const CHECKIN_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'Mọi kiểu check-in' },
+  { value: 'RECEPTION_24_7', label: 'Sảnh lễ tân 24/7' },
+  { value: 'SELF_CHECKIN', label: 'Tự check-in' },
+  { value: 'CONTACT_HOST', label: 'Liên hệ chủ nhà' },
+  { value: 'EXPRESS_CHECKIN', label: 'Check-in nhanh' },
+];
+
+function formatCheckInLabel(rawCode) {
+  if (!rawCode) return '';
+  if (typeof rawCode === 'object') {
+    const code = String(rawCode.code || rawCode.value || '').trim().toUpperCase();
+    return CHECKIN_LABELS[code] || rawCode.label || rawCode.name || '';
+  }
+  const upper = String(rawCode).trim().toUpperCase();
+  return CHECKIN_LABELS[upper] || String(rawCode).trim();
+}
+
+function normalizeCheckInCode(rawCode) {
+  if (!rawCode) return '';
+  const text =
+    typeof rawCode === 'object'
+      ? String(rawCode.code || rawCode.value || rawCode.label || rawCode.name || '')
+      : String(rawCode);
+  const upper = text.trim().toUpperCase();
+  if (CHECKIN_LABELS[upper]) return upper;
+
+  const matchedEntry = Object.entries(CHECKIN_LABELS).find(
+    ([, label]) => label.toLowerCase() === text.trim().toLowerCase()
+  );
+  return matchedEntry ? matchedEntry[0] : upper;
+}
+
+function extractCheckInInfo(raw = {}) {
+  const candidates = [];
+  if (Array.isArray(raw.checkInTypes)) candidates.push(...raw.checkInTypes);
+  if (Array.isArray(raw.checkInMethods)) candidates.push(...raw.checkInMethods);
+  if (Array.isArray(raw.bookingModes)) candidates.push(...raw.bookingModes);
+  if (raw.checkInType) candidates.push(raw.checkInType);
+  if (raw.selfCheckIn === true) candidates.push('SELF_CHECKIN');
+
+  const codes = Array.from(new Set(candidates.map(normalizeCheckInCode).filter(Boolean)));
+  const labels = Array.from(new Set(candidates.map(formatCheckInLabel).filter(Boolean)));
+  return { codes, labels };
+}
 
 function getCityPriorityRank(name = '') {
   const clean = String(name)
@@ -114,11 +174,17 @@ function normalizeAccommodation(item) {
     .map((am) => (typeof am === 'object' ? am.name : ''))
     .filter(Boolean);
 
+  const catCode = String(item.category || 'HOTEL').toUpperCase();
+  const checkInInfo = extractCheckInInfo(item);
+
   return {
     id: String(item._id),
     slug: item.slug || item._id,
     entityType: 'ACCOMMODATION',
-    category: String(item.category || 'HOTEL').toUpperCase(),
+    category: catCode,
+    categoryLabel: ACCOMMODATION_CATEGORY_LABELS[catCode] || catCode,
+    checkInCodes: checkInInfo.codes,
+    checkInTypes: checkInInfo.labels,
     title: item.title || 'Cơ sở lưu trú',
     city: item.location?.city || '',
     district: item.location?.district || item.location?.ward || '',
@@ -162,6 +228,9 @@ function normalizeRentalRoom(item) {
     slug: item.slug || item._id,
     entityType: 'RENTAL_ROOM',
     category: 'ROOM',
+    categoryLabel: 'Phòng trọ',
+    checkInCodes: [],
+    checkInTypes: [],
     rentalCategory: item.category || 'BOARDING_ROOM',
     title: item.title || 'Phòng trọ & Căn hộ',
     city: item.location?.city || '',
@@ -211,6 +280,7 @@ export default function Home() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [category, setCategory] = useState('ALL');
+  const [checkInFilter, setCheckInFilter] = useState('ALL');
   const [city, setCity] = useState('ALL');
   const [district, setDistrict] = useState('ALL');
   const [priceRange, setPriceRange] = useState('ALL');
@@ -437,6 +507,7 @@ export default function Home() {
 
   const resetAllFilters = () => {
     setCategory('ALL');
+    setCheckInFilter('ALL');
     setCity('ALL');
     setDistrict('ALL');
     setPriceRange('ALL');
@@ -491,12 +562,22 @@ export default function Home() {
   ]);
 
   const rooms = filteredListings.filter((item) => item.category === 'ROOM');
-  const stays = filteredListings.filter(
-    (item) =>
-      item.category === 'HOTEL' ||
-      item.category === 'RESORT' ||
-      item.category === 'HOMESTAY'
-  );
+
+  const stays = useMemo(() => {
+    const baseStays = filteredListings.filter(
+      (item) =>
+        item.category === 'HOTEL' ||
+        item.category === 'RESORT' ||
+        item.category === 'HOMESTAY'
+    );
+    if (checkInFilter === 'ALL') return baseStays;
+    const targetLabel = CHECKIN_LABELS[checkInFilter] || checkInFilter;
+    return baseStays.filter(
+      (item) =>
+        (item.checkInCodes || []).includes(checkInFilter) ||
+        (item.checkInTypes || []).some((lbl) => lbl.toLowerCase() === targetLabel.toLowerCase())
+    );
+  }, [filteredListings, checkInFilter]);
 
   useEffect(() => {
     setShowAllStays(false);
@@ -505,6 +586,7 @@ export default function Home() {
     stays.length,
     rooms.length,
     category,
+    checkInFilter,
     city,
     district,
     priceRange,
@@ -534,6 +616,8 @@ export default function Home() {
   const renderCard = (item) => {
     const isSaved = savedIds.includes(item.id);
     const cover = item.images?.[0]?.url || 'https://placehold.co/800x500?text=ATB+LAND';
+    const isAccommodation = item.entityType === 'ACCOMMODATION';
+    const primaryCheckIn = item.checkInTypes?.[0];
 
     return (
       <article
@@ -549,6 +633,19 @@ export default function Home() {
               loading="lazy"
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
+
+            {/* Nhãn loại hình & trạng thái check-in cho accommodations */}
+            <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+              <span className="rounded-md bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs sm:text-[11px]">
+                {item.categoryLabel}
+              </span>
+              {isAccommodation && primaryCheckIn && (
+                <span className="rounded-md bg-teal-600/95 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-2xs backdrop-blur-xs sm:text-[11px]">
+                  {primaryCheckIn}
+                </span>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={(e) => toggleSaved(item, e)}
@@ -579,6 +676,20 @@ export default function Home() {
               {item.title}
             </h3>
 
+            {/* Các trạng thái check-in bổ sung của cơ sở lưu trú */}
+            {isAccommodation && item.checkInTypes?.length > 1 && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {item.checkInTypes.slice(1, 3).map((ci) => (
+                  <span
+                    key={ci}
+                    className="rounded-md bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800"
+                  >
+                    {ci}
+                  </span>
+                ))}
+              </div>
+            )}
+
             <div className="mt-2.5 flex flex-wrap gap-1.5 sm:mt-3">
               {(item.amenities || []).slice(0, 3).map((am) => (
                 <span
@@ -592,9 +703,8 @@ export default function Home() {
           </div>
         </div>
 
-
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 sm:px-4 sm:py-3">
-          <span className="truncate text-xs font-extrabold text-teal-700 sm:text-sm">
+          <span className="truncate text-xs font-extrabold text-red-700 sm:text-sm">
             {item.priceLabel}
           </span>
 
@@ -640,7 +750,7 @@ export default function Home() {
         onSearchSubmit={handleSearchSubmit}
       />
 
-      {/* 3. THÀNH PHỐ NỔI BẬT (Mobile 2 cột, Tablet 3 cột, Desktop 4 cột) */}
+      {/* 3. THÀNH PHỐ NỔI BẬT */}
       <section
         id="thanh-pho-noi-bat"
         className="border-b border-slate-200 bg-white py-8 sm:py-12 lg:py-16"
@@ -734,6 +844,8 @@ export default function Home() {
           )}
         </div>
       </section>
+
+      <NearbyMapSection />
 
       {/* 4. DANH SÁCH CHỖ Ở */}
       <div
@@ -851,23 +963,35 @@ export default function Home() {
           )}
         </section>
 
-        {/* KHU VỰC 2: KHÁCH SẠN & RESORT */}
+        {/* KHU VỰC 2: KHÁCH SẠN, HOMESTAY & RESORT */}
         <section id="danh-sach-ks-resort" className="scroll-mt-20 sm:scroll-mt-24">
-          <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
+          <div className="mb-5 flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-3.5 sm:mb-6 lg:flex-row lg:items-end lg:pb-4">
             <div>
               <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
                 Lưu trú theo đêm • Không thu cọc trước
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
-                Khách sạn &amp; Resort
+                Khách sạn, Homestay &amp; Resort
               </h2>
               <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
-                {stays.length} khách sạn &amp; resort
+                {stays.length} cơ sở lưu trú
               </p>
             </div>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              Hiển thị giá/đêm, hạng sao &amp; thanh toán trực tiếp tại nơi ở
-            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={checkInFilter}
+                onChange={(e) => setCheckInFilter(e.target.value)}
+                aria-label="Lọc theo trạng thái check-in"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-teal-600 sm:text-sm"
+              >
+                {CHECKIN_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {loading ? (
@@ -900,7 +1024,7 @@ export default function Home() {
                 Không có khách sạn &amp; resort phù hợp
               </h3>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-                Thử đổi thành phố, mức giá hoặc đặt lại bộ lọc để xem các khách sạn &amp; resort khác.
+                Thử đổi thành phố, kiểu check-in hoặc đặt lại bộ lọc để xem các cơ sở khác.
               </p>
               <button
                 type="button"

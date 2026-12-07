@@ -409,10 +409,19 @@ export async function updateAccommodation(req, res) {
     }
 
     if (specs && typeof specs === 'object') {
-      item.specs = {
-        ...(item.specs?.toObject ? item.specs.toObject() : item.specs || {}),
+      const currentSpecs = item.specs?.toObject ? item.specs.toObject() : item.specs || {};
+      const mergedSpecs = {
+        ...currentSpecs,
         ...specs,
       };
+
+      const parsedRoomsCount = Number(mergedSpecs.totalRoomsCount);
+      mergedSpecs.totalRoomsCount =
+        !Number.isNaN(parsedRoomsCount) && parsedRoomsCount >= 1
+          ? parsedRoomsCount
+          : Math.max(1, Number(currentSpecs.totalRoomsCount || 1));
+
+      item.specs = mergedSpecs;
     }
 
     if (Array.isArray(checkInTypes) && checkInTypes.length > 0) {

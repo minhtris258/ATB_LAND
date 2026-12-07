@@ -36,8 +36,29 @@ export async function getMyRentalRooms(req, res) {
  */
 export async function getRentalRooms(req, res) {
   try {
-    const { city, district, category, priceRange, amenityIds, sortBy } = req.query;
-    const filter = { status: 'ACTIVE' };
+    const {
+      city,
+      district,
+      category,
+      priceRange,
+      amenityIds,
+      sortBy,
+      includeInactive,
+      status,
+    } = req.query;
+
+    const isAdminRequest =
+      String(includeInactive).toLowerCase() === 'true' &&
+      String(req.user?.role || '').toUpperCase() === 'ADMIN';
+
+    const filter = {};
+    if (isAdminRequest) {
+      if (status && status !== 'ALL') {
+        filter.status = String(status).trim().toUpperCase();
+      }
+    } else {
+      filter.status = 'ACTIVE';
+    }
 
     if (city && city !== 'ALL') filter['location.city'] = city;
     if (district && district !== 'ALL') filter['location.district'] = district;
@@ -105,13 +126,14 @@ export async function getRentalRoomDetail(req, res) {
  */
 export async function createRentalRoom(req, res) {
   try {
+    const isAdmin = String(req.user?.role || '').toUpperCase() === 'ADMIN';
     const { title, category, description, location, pricing, specs, amenityIds, media } = req.body;
     const created = await RentalRoom.create({
       hostId: req.user.userId,
       title,
       slug: toSlug(title),
       category: (category || 'STUDIO').toUpperCase(),
-      status: req.user.role === 'ADMIN' ? 'ACTIVE' : 'PENDING',
+      status: isAdmin ? 'ACTIVE' : 'PENDING',
       description,
       location,
       pricing,
@@ -132,19 +154,26 @@ export async function createRentalRoom(req, res) {
  */
 export async function updateRentalRoom(req, res) {
   try {
+    const isAdmin = String(req.user?.role || '').toUpperCase() === 'ADMIN';
     const room = await RentalRoom.findById(req.params.id);
     if (!room) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy phòng trọ.' });
     }
 
-    if (req.user.role !== 'ADMIN' && room.hostId.toString() !== req.user.userId) {
+    if (!isAdmin && room.hostId.toString() !== req.user.userId) {
       return res.status(403).json({ success: false, message: 'Bạn không có quyền chỉnh sửa phòng này.' });
+    }
+
+    const nextPayload = { ...req.body, lastConfirmedAt: new Date() };
+    // Không cho Host tự đổi status sang ACTIVE khi sửa bài
+    if (!isAdmin && nextPayload.status === 'ACTIVE') {
+      nextPayload.status = 'PENDING';
     }
 
     const updated = await RentalRoom.findByIdAndUpdate(
       req.params.id,
-      { ...req.body, lastConfirmedAt: new Date() },
-      { new: true }
+      nextPayload,
+      { new: true, runValidators: true }
     ).populate('amenityIds', 'name slug icon group');
 
     res.json({ success: true, data: updated });

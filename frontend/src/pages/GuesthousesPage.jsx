@@ -6,9 +6,9 @@ import { api, getAuthToken } from '../api';
 import { formatVND } from '../lib/utils';
 
 const MENU_TABS = [
-  { key: 'HOTEL', label: 'Khách Sạn' },
-  { key: 'HOMESTAY', label: 'Homestay' },
-  { key: 'RESORT', label: 'Resort' },
+  { key: 'HOTEL', label: 'Khách Sạn', path: '/hotels' },
+  { key: 'HOMESTAY', label: 'Homestay', path: '/homestays' },
+  { key: 'RESORT', label: 'Resort', path: '/resorts' },
 ];
 
 const CATEGORY_LABELS = {
@@ -164,6 +164,7 @@ export default function GuesthousesPage() {
     const p = location.pathname.toLowerCase();
     if (p.includes('homestay')) return 'HOMESTAY';
     if (p.includes('resort')) return 'RESORT';
+    if (p.includes('hotel')) return 'HOTEL';
     return 'HOTEL';
   }, [location.pathname]);
 
@@ -171,6 +172,9 @@ export default function GuesthousesPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const [keyword, setKeyword] = useState(
+    () => searchParams.get('q') || searchParams.get('keyword') || ''
+  );
   const [stayType, setStayType] = useState(initialCategoryFromPath);
   const [city, setCity] = useState(() => searchParams.get('city') || 'ALL');
   const [district, setDistrict] = useState(() => searchParams.get('district') || 'ALL');
@@ -191,6 +195,7 @@ export default function GuesthousesPage() {
     setDistrict(searchParams.get('district') || 'ALL');
     setPriceRange(searchParams.get('priceRange') || 'ALL');
     setSubTypeFilter(searchParams.get('type') || 'ALL');
+    setKeyword(searchParams.get('q') || searchParams.get('keyword') || '');
     setCurrentPage(1);
   }, [searchParams]);
 
@@ -271,6 +276,12 @@ export default function GuesthousesPage() {
   const handleSelectMenuTab = (tabKey) => {
     setStayType(tabKey);
     setCurrentPage(1);
+
+    const matchedTab = MENU_TABS.find((t) => t.key === tabKey);
+    if (matchedTab?.path && location.pathname !== matchedTab.path) {
+      const queryStr = searchParams.toString();
+      navigate(`${matchedTab.path}${queryStr ? `?${queryStr}` : ''}`, { replace: true });
+    }
   };
 
   const toggleAmenity = (am) => {
@@ -309,6 +320,7 @@ export default function GuesthousesPage() {
   };
 
   const resetAllFilters = () => {
+    setKeyword('');
     setCity('ALL');
     setDistrict('ALL');
     setPriceRange('ALL');
@@ -320,19 +332,8 @@ export default function GuesthousesPage() {
     setSearchParams({}, { replace: true });
   };
 
-  const tabCounts = useMemo(() => {
-    return listings.reduce(
-      (acc, item) => {
-        if (item.type === 'HOTEL') acc.HOTEL += 1;
-        else if (item.type === 'HOMESTAY') acc.HOMESTAY += 1;
-        else if (item.type === 'RESORT') acc.RESORT += 1;
-        return acc;
-      },
-      { HOTEL: 0, HOMESTAY: 0, RESORT: 0 }
-    );
-  }, [listings]);
-
   const filteredList = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
     const result = listings.filter((item) => {
       if (stayType && item.type !== stayType) return false;
       if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
@@ -365,7 +366,12 @@ export default function GuesthousesPage() {
         if (sub === 'BEACH_RESORT' && !combinedText.includes('biển')) {
           return false;
         }
-        if (sub === 'VIEW_HOMESTAY' && !combinedText.includes('view') && !combinedText.includes('sông') && !combinedText.includes('biển')) {
+        if (
+          sub === 'VIEW_HOMESTAY' &&
+          !combinedText.includes('view') &&
+          !combinedText.includes('sông') &&
+          !combinedText.includes('biển')
+        ) {
           return false;
         }
       }
@@ -381,6 +387,21 @@ export default function GuesthousesPage() {
       ) {
         return false;
       }
+
+      if (q) {
+        const matched = [
+          item.title,
+          item.address,
+          item.city,
+          item.district,
+          item.id,
+          item.description,
+        ]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(q));
+        if (!matched) return false;
+      }
+
       return true;
     });
 
@@ -398,6 +419,7 @@ export default function GuesthousesPage() {
     onlySaved,
     savedIds,
     selectedAmenities,
+    keyword,
     sortBy,
   ]);
 
@@ -444,7 +466,6 @@ export default function GuesthousesPage() {
             >
               {MENU_TABS.map((tab) => {
                 const isActive = stayType === tab.key;
-                const count = tabCounts[tab.key] ?? 0;
 
                 return (
                   <button
@@ -460,13 +481,6 @@ export default function GuesthousesPage() {
                     }`}
                   >
                     <span>{tab.label}</span>
-                    <span
-                      className={`text-xs font-semibold ${
-                        isActive ? 'text-teal-600' : 'text-slate-400'
-                      }`}
-                    >
-                      ({count})
-                    </span>
                     <ChevronDown
                       size={16}
                       strokeWidth={2.2}
@@ -482,6 +496,11 @@ export default function GuesthousesPage() {
             </div>
 
             <SearchFilterForm
+              keyword={keyword}
+              onKeywordChange={(nextKeyword) => {
+                setKeyword(nextKeyword);
+                setCurrentPage(1);
+              }}
               city={city}
               onCityChange={(e) => {
                 const nextCity = e.target.value;
@@ -503,9 +522,16 @@ export default function GuesthousesPage() {
               selectedAmenities={selectedAmenities}
               onToggleAmenity={toggleAmenity}
               onResetFilters={resetAllFilters}
-              onSearchSubmit={() =>
-                syncQueryParams({ city, district, priceRange, type: subTypeFilter })
-              }
+              onSearchSubmit={(_e, submittedKeyword) => {
+                const kw = (submittedKeyword ?? keyword).trim();
+                syncQueryParams({
+                  city,
+                  district,
+                  priceRange,
+                  type: subTypeFilter,
+                  q: kw || 'ALL',
+                });
+              }}
               submitLabel="Tìm chỗ ở phù hợp"
             />
           </div>

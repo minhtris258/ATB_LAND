@@ -1,5 +1,17 @@
 import { useRef, useState } from 'react';
-import { Plus, Pencil, X } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  X,
+  Star,
+  Eye,
+  CheckCircle,
+  XCircle,
+  MapPin,
+  User,
+  Home,
+  EyeOff,
+} from 'lucide-react';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import AmenityIcon from '../../components/ui/AmenityIcon';
@@ -16,6 +28,38 @@ const RENTAL_CATEGORIES = [
   { value: 'WHOLE_HOUSE', label: 'Nhà nguyên căn' },
   { value: 'SLEEPBOX', label: 'Sleepbox' },
 ];
+
+const CATEGORY_LABEL_MAP = Object.fromEntries(
+  RENTAL_CATEGORIES.map((c) => [c.value, c.label])
+);
+
+const STATUS_META = {
+  PENDING: {
+    label: 'Chờ duyệt',
+    dot: 'bg-amber-500',
+    cls: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200',
+  },
+  ACTIVE: {
+    label: 'Đang hiện',
+    dot: 'bg-emerald-500',
+    cls: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200',
+  },
+  OCCUPIED: {
+    label: 'Hết phòng',
+    dot: 'bg-sky-500',
+    cls: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200',
+  },
+  INACTIVE: {
+    label: 'Đã ẩn',
+    dot: 'bg-slate-400',
+    cls: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200',
+  },
+  REJECTED: {
+    label: 'Từ chối',
+    dot: 'bg-rose-500',
+    cls: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+  },
+};
 
 const INITIAL_FORM = {
   title: '',
@@ -37,10 +81,189 @@ const INITIAL_FORM = {
   media: [],
 };
 
+function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
+  if (!Array.isArray(rawMedia)) return [];
+  const normalized = rawMedia
+    .map((m) => {
+      if (!m) return null;
+      if (typeof m === 'string') {
+        return {
+          url: m,
+          caption: fallbackTitle,
+          isCover: false,
+          isVisible: true,
+        };
+      }
+      if (!m.url) return null;
+      return {
+        ...m,
+        url: m.url,
+        caption: typeof m.caption === 'string' ? m.caption : '',
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible === false ? false : true,
+      };
+    })
+    .filter(Boolean);
+
+  if (normalized.length > 0 && !normalized.some((x) => x.isCover)) {
+    normalized[0].isCover = true;
+  }
+  return normalized;
+}
+
+function MediaCaptionVisibilityEditor({
+  mediaList = [],
+  onChange,
+  label = 'Caption & chọn ảnh hiển thị',
+}) {
+  const items = normalizeMediaList(mediaList);
+
+  if (items.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-400">
+        Tải hoặc thêm ảnh ở khung phía trên để nhập <b>caption</b> và chọn ảnh nào được hiển thị.
+      </div>
+    );
+  }
+
+  function updateCaption(index, captionText) {
+    const next = items.map((item, idx) =>
+      idx === index ? { ...item, caption: captionText } : item
+    );
+    onChange(next);
+  }
+
+  function toggleVisible(index) {
+    const next = items.map((item, idx) => {
+      if (idx !== index) return item;
+      const nextVisible = item.isVisible === false ? true : false;
+      return {
+        ...item,
+        isVisible: nextVisible,
+        isCover: !nextVisible ? false : item.isCover,
+      };
+    });
+
+    if (!next.some((x) => x.isCover)) {
+      const firstVisibleIdx = next.findIndex((x) => x.isVisible !== false);
+      if (firstVisibleIdx !== -1) next[firstVisibleIdx].isCover = true;
+    }
+    onChange(next);
+  }
+
+  function setCoverPhoto(index) {
+    const next = items.map((item, idx) => ({
+      ...item,
+      isVisible: idx === index ? true : item.isVisible,
+      isCover: idx === index,
+    }));
+    onChange(next);
+  }
+
+  function setAllVisibility(visible) {
+    const next = items.map((item, idx) => ({
+      ...item,
+      isVisible: visible,
+      isCover: visible ? item.isCover || idx === 0 : false,
+    }));
+    onChange(next);
+  }
+
+  const visibleCount = items.filter((x) => x.isVisible !== false).length;
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-extrabold text-slate-800">{label}</div>
+          <div className="text-[11px] text-slate-500">
+            Đang chọn hiển thị <b>{visibleCount}/{items.length}</b> ảnh • Nhập chú thích cho từng ảnh
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAllVisibility(true)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
+          >
+            Chọn tất cả
+          </button>
+          <button
+            type="button"
+            onClick={() => setAllVisibility(false)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            Bỏ chọn tất cả
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        {items.map((item, idx) => {
+          const isShown = item.isVisible !== false;
+          return (
+            <div
+              key={`${item.url}-${item._id || idx}`}
+              className={`flex items-start gap-3 rounded-xl border p-2.5 transition ${
+                isShown
+                  ? 'border-teal-200 bg-white shadow-2xs'
+                  : 'border-slate-200/80 bg-slate-100/70 opacity-70'
+              }`}
+            >
+              <img
+                src={item.url}
+                alt={item.caption || `Ảnh ${idx + 1}`}
+                className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+              />
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={isShown}
+                      onChange={() => toggleVisible(idx)}
+                      className="h-3.5 w-3.5 rounded accent-teal-700"
+                    />
+                    <span>Hiển thị ảnh</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setCoverPhoto(idx)}
+                    title="Đặt làm ảnh bìa"
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                      item.isCover
+                        ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+                        : 'bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-700'
+                    }`}
+                  >
+                    <Star size={10} className={item.isCover ? 'fill-current' : ''} />
+                    <span>{item.isCover ? 'Ảnh bìa' : 'Đặt bìa'}</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={item.caption || ''}
+                  onChange={(e) => updateCaption(idx, e.target.value)}
+                  placeholder="Nhập caption (VD: Phòng Studio ban công thoáng)..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 outline-none focus:border-teal-600"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function RentalRoomsPage() {
   const formRef = useRef(null);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
@@ -50,9 +273,16 @@ export default function RentalRoomsPage() {
     setTimeout(() => setToast(null), 3500);
   }
 
+  async function fetchAllRentalRoomsForAdmin() {
+    if (typeof api.rentalRooms.getMine === 'function') {
+      return api.rentalRooms.getMine();
+    }
+    return api.rentalRooms.getAll({ includeInactive: true });
+  }
+
   const { data, loading, reload } = useAsyncData(async () => {
     const [rentalRes, amRes] = await Promise.all([
-      api.rentalRooms.getAll(),
+      fetchAllRentalRoomsForAdmin(),
       api.amenities.getAll({ target: 'RENTAL_ROOM' }),
     ]);
     return {
@@ -60,6 +290,20 @@ export default function RentalRoomsPage() {
       amenities: amRes.data || [],
     };
   }, []);
+
+  const allRooms = data?.rooms || [];
+
+  const counts = {
+    ALL: allRooms.length,
+    PENDING: allRooms.filter((r) => String(r.status || '').toUpperCase() === 'PENDING').length,
+    ACTIVE: allRooms.filter((r) => String(r.status || '').toUpperCase() === 'ACTIVE').length,
+    INACTIVE: allRooms.filter((r) => String(r.status || '').toUpperCase() === 'INACTIVE').length,
+  };
+
+  const filteredRooms = allRooms.filter((room) => {
+    if (statusFilter === 'ALL') return true;
+    return String(room.status || '').toUpperCase() === statusFilter;
+  });
 
   function openCreateForm() {
     setEditingId(null);
@@ -98,7 +342,7 @@ export default function RentalRoomsPage() {
       availableRooms: avail,
       status: row.status || 'ACTIVE',
       amenityIds: normalizedAmenityIds,
-      media: Array.isArray(row.media) ? row.media : [],
+      media: normalizeMediaList(row.media || [], row.title),
     });
     setShowForm(true);
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -110,12 +354,33 @@ export default function RentalRoomsPage() {
     setForm(INITIAL_FORM);
   }
 
+  async function handleChangeRoomStatus(row, nextStatus, successMsg) {
+    setSubmitting(true);
+    try {
+      await api.rentalRooms.update(row._id, { status: nextStatus });
+      notify(successMsg);
+      reload();
+    } catch (err) {
+      notify(err.message || 'Không thể cập nhật trạng thái phòng trọ', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setSubmitting(true);
     try {
       const totalRooms = Math.max(1, Number(form.totalRooms || 1));
       const availableRooms = Math.min(totalRooms, Math.max(0, Number(form.availableRooms ?? 0)));
+
+      const cleanMedia = normalizeMediaList(form.media, form.title.trim()).map((m) => ({
+        ...(m._id ? { _id: m._id } : {}),
+        url: m.url,
+        caption: String(m.caption || form.title.trim() || '').trim(),
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible !== false,
+      }));
 
       const payload = {
         title: form.title.trim(),
@@ -145,7 +410,7 @@ export default function RentalRoomsPage() {
         },
         status: form.status,
         amenityIds: form.amenityIds,
-        media: form.media,
+        media: cleanMedia,
       };
 
       if (editingId) {
@@ -168,88 +433,196 @@ export default function RentalRoomsPage() {
   const columns = [
     {
       header: 'Phòng trọ / Căn hộ',
-      render: (row) => (
-        <div>
-          <div className="font-semibold text-slate-900">{row.title}</div>
-          <div className="text-xs text-slate-500">{row.category}</div>
-        </div>
-      ),
+      render: (row) => {
+        const visibleCount = (row.media || []).filter((m) => m.isVisible !== false).length;
+        const totalCount = (row.media || []).length;
+        const hostName = typeof row.hostId === 'object' ? row.hostId?.fullName : '';
+        const hostPhone = typeof row.hostId === 'object' ? row.hostId?.phone : '';
+        const catLabel = CATEGORY_LABEL_MAP[row.category] || row.category;
+
+        return (
+          <div className="min-w-[230px] max-w-[320px] space-y-1.5">
+            <div className="line-clamp-2 font-bold leading-snug text-slate-900">
+              {row.title}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                <Home size={11} className="text-slate-500" />
+                {catLabel}
+              </span>
+              {totalCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 font-semibold text-teal-700">
+                  <Eye size={11} />
+                  {visibleCount}/{totalCount} ảnh
+                </span>
+              )}
+            </div>
+            {(hostName || hostPhone) && (
+              <div className="flex items-center gap-1 text-xs text-slate-500">
+                <User size={12} className="shrink-0 text-slate-400" />
+                <span className="truncate">
+                  {hostName}
+                  {hostPhone ? ` • ${hostPhone}` : ''}
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: 'Địa chỉ',
-      render: (row) =>
-        [
-          row.location?.addressDetail,
-          row.location?.ward || row.location?.district,
-          row.location?.city,
-        ]
+      render: (row) => {
+        const street = row.location?.addressDetail;
+        const area = [row.location?.ward || row.location?.district, row.location?.city]
           .filter(Boolean)
-          .join(', '),
+          .join(', ');
+        return (
+          <div className="min-w-[180px] max-w-[240px] space-y-0.5 text-xs">
+            {street && (
+              <div className="flex items-start gap-1 font-medium text-slate-800">
+                <MapPin size={12} className="mt-0.5 shrink-0 text-teal-600" />
+                <span className="line-clamp-1">{street}</span>
+              </div>
+            )}
+            {area && <div className="pl-4 text-slate-500">{area}</div>}
+          </div>
+        );
+      },
     },
     {
       header: 'Giá thuê & Điện nước',
       render: (row) => (
-        <div className="text-xs">
-          <div className="font-semibold text-slate-900">
-            {formatVND(row.pricing?.monthlyRent)}/tháng
+        <div className="whitespace-nowrap text-xs">
+          <div className="text-sm font-bold text-teal-700">
+            {formatVND(row.pricing?.monthlyRent)}
+            <span className="text-[11px] font-normal text-slate-500">/tháng</span>
           </div>
-          <div className="text-slate-500">
-            Điện: {formatVND(row.pricing?.electricityPrice ?? 0)} • Nước:{' '}
-            {formatVND(row.pricing?.waterPrice ?? 0)}
+          <div className="mt-0.5 text-[11px] text-slate-500">
+            Điện: <b className="font-medium text-slate-700">{formatVND(row.pricing?.electricityPrice ?? 0)}</b> • Nước:{' '}
+            <b className="font-medium text-slate-700">{formatVND(row.pricing?.waterPrice ?? 0)}</b>
           </div>
         </div>
       ),
     },
     {
       header: 'Số phòng',
-      render: (row) => (
-        <span className="text-xs font-medium text-slate-700">
-          Trống <b>{row.specs?.availableRooms ?? 0}</b>
-          {row.specs?.totalRooms ? ` / ${row.specs.totalRooms}` : ''} phòng
-        </span>
-      ),
+      render: (row) => {
+        const avail = Number(row.specs?.availableRooms ?? 0);
+        const total = row.specs?.totalRooms;
+        return (
+          <div className="whitespace-nowrap">
+            <span
+              className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                avail > 0
+                  ? 'bg-teal-50/80 text-teal-800 ring-1 ring-inset ring-teal-200/70'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              Trống {avail}
+              {total ? ` / ${total}` : ''} phòng
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: 'Trạng thái',
-      render: (row) => (
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            row.status === 'ACTIVE'
-              ? 'bg-emerald-50 text-emerald-700'
-              : 'bg-slate-100 text-slate-700'
-          }`}
-        >
-          {row.status}
-        </span>
-      ),
+      render: (row) => {
+        const st = String(row.status || 'ACTIVE').toUpperCase();
+        const info = STATUS_META[st] || {
+          label: st,
+          dot: 'bg-slate-400',
+          cls: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200',
+        };
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${info.cls}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${info.dot}`} />
+            {info.label}
+          </span>
+        );
+      },
     },
     {
       header: 'Thao tác',
-      render: (row) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            variant="secondary"
-            className="px-2.5 py-1 text-xs"
-            onClick={() => openEditForm(row)}
-          >
-            <Pencil size={13} /> Sửa
-          </Button>
-          <Button
-            variant="secondary"
-            className="px-2.5 py-1 text-xs"
-            onClick={async () => {
-              await api.rentalRooms.update(row._id, {
-                status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-              });
-              notify(row.status === 'ACTIVE' ? 'Đã ẩn tin phòng trọ' : 'Đã kích hoạt lại tin');
-              reload();
-            }}
-          >
-            {row.status === 'ACTIVE' ? 'Ẩn tin' : 'Kích hoạt'}
-          </Button>
-        </div>
-      ),
+      render: (row) => {
+        const currentStatus = String(row.status || '').toUpperCase();
+        return (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            {currentStatus !== 'ACTIVE' && (
+              <Button
+                variant="success"
+                disabled={submitting}
+                className="px-2.5 py-1.5 text-xs whitespace-nowrap"
+                onClick={() =>
+                  handleChangeRoomStatus(
+                    row,
+                    'ACTIVE',
+                    `Đã duyệt và hiển thị phòng trọ "${row.title}"!`
+                  )
+                }
+              >
+                <CheckCircle size={13} /> Duyệt
+              </Button>
+            )}
+            {currentStatus === 'PENDING' && (
+              <Button
+                variant="secondary"
+                disabled={submitting}
+                className="border-rose-200 px-2.5 py-1.5 text-xs text-rose-700 hover:bg-rose-50 whitespace-nowrap"
+                onClick={() =>
+                  handleChangeRoomStatus(
+                    row,
+                    'INACTIVE',
+                    `Đã từ chối / ẩn tin "${row.title}"`
+                  )
+                }
+              >
+                <XCircle size={13} /> Từ chối
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              className="px-2.5 py-1.5 text-xs whitespace-nowrap"
+              onClick={() => openEditForm(row)}
+            >
+              <Pencil size={13} /> Sửa
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={submitting}
+              className="px-2.5 py-1.5 text-xs whitespace-nowrap"
+              onClick={() =>
+                handleChangeRoomStatus(
+                  row,
+                  currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+                  currentStatus === 'ACTIVE' ? 'Đã ẩn tin phòng trọ' : 'Đã kích hoạt lại tin'
+                )
+              }
+            >
+              {currentStatus === 'ACTIVE' ? (
+                <>
+                  <EyeOff size={13} /> Ẩn tin
+                </>
+              ) : (
+                <>
+                  <Eye size={13} /> Kích hoạt
+                </>
+              )}
+            </Button>
+          </div>
+        );
+      },
     },
+  ];
+
+  const filterTabs = [
+    { key: 'ALL', label: 'Tất cả', count: counts.ALL },
+    { key: 'PENDING', label: 'Chờ duyệt', count: counts.PENDING, highlight: counts.PENDING > 0 },
+    { key: 'ACTIVE', label: 'Đang hiện', count: counts.ACTIVE },
+    { key: 'INACTIVE', label: 'Đã ẩn', count: counts.INACTIVE },
   ];
 
   return (
@@ -264,16 +637,52 @@ export default function RentalRoomsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý Phòng trọ &amp; Căn hộ</h1>
-          <p className="text-sm text-slate-500">
-            Quản lý tin cho thuê dài hạn, chỉnh sửa thông tin, giá điện nước &amp; tiện ích
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Quản lý Phòng trọ &amp; Căn hộ
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Duyệt tin phòng trọ do Host đăng, chỉnh sửa thông tin, caption &amp; chọn ảnh hiển thị, giá điện nước &amp; tiện ích
           </p>
         </div>
+
         <Button onClick={() => (showForm && !editingId ? closeForm() : openCreateForm())}>
           <Plus size={16} /> Đăng phòng trọ
         </Button>
+      </div>
+
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        {filterTabs.map((tab) => {
+          const active = statusFilter === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                active
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : tab.highlight
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {showForm && (
@@ -288,7 +697,7 @@ export default function RentalRoomsPage() {
                 {editingId ? 'Chỉnh sửa bài đăng phòng trọ / căn hộ' : 'Đăng phòng trọ / căn hộ mới'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Điền đầy đủ thông tin cơ bản, mức giá minh bạch và tình trạng số phòng thực tế để khách dễ hẹn xem phòng.
+                Điền đầy đủ thông tin cơ bản, mức giá minh bạch, caption &amp; chọn ảnh hiển thị và tình trạng số phòng.
               </p>
             </div>
             <button
@@ -301,7 +710,6 @@ export default function RentalRoomsPage() {
             </button>
           </div>
 
-          {/* Nhóm 1: Thông tin cơ bản */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -340,7 +748,6 @@ export default function RentalRoomsPage() {
             </div>
           </div>
 
-          {/* Nhóm 2: Giá thuê, giá điện, giá nước */}
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
@@ -409,7 +816,6 @@ export default function RentalRoomsPage() {
             </div>
           </div>
 
-          {/* Nhóm 3: Diện tích, tổng số phòng, số phòng trống & trạng thái */}
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
@@ -493,6 +899,7 @@ export default function RentalRoomsPage() {
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
                 >
                   <option value="ACTIVE">ACTIVE (Hiển thị công khai)</option>
+                  <option value="PENDING">PENDING (Chờ duyệt)</option>
                   <option value="INACTIVE">INACTIVE (Tạm ẩn tin)</option>
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500">
@@ -559,7 +966,18 @@ export default function RentalRoomsPage() {
 
           <MediaUploader
             mediaList={form.media}
-            onChange={(nextMedia) => setForm({ ...form, media: nextMedia })}
+            onChange={(nextMedia) =>
+              setForm((prev) => ({
+                ...prev,
+                media: normalizeMediaList(nextMedia, prev.title),
+              }))
+            }
+          />
+
+          <MediaCaptionVisibilityEditor
+            mediaList={form.media}
+            label="Caption & chọn ảnh hiển thị cho phòng trọ"
+            onChange={(nextMedia) => setForm((prev) => ({ ...prev, media: nextMedia }))}
           />
 
           <div className="flex justify-end gap-2">
@@ -578,11 +996,11 @@ export default function RentalRoomsPage() {
       )}
 
       {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-400">
-          Đang tải...
+        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
+          Đang tải danh sách phòng trọ...
         </div>
       ) : (
-        <DataTable columns={columns} data={data?.rooms || []} />
+        <DataTable columns={columns} data={filteredRooms} />
       )}
     </div>
   );

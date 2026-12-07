@@ -12,8 +12,10 @@ import {
   Image as ImageIcon,
   ChevronUp,
   EyeOff,
+  Eye,
   CheckCircle2,
   Sparkles,
+  Star,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import AmenityIcon from '../../components/ui/AmenityIcon';
@@ -94,6 +96,184 @@ const INITIAL_PKG_FORM = {
   minDays: 1,
   includedServices: 'Wifi miễn phí, Dọn phòng hằng ngày',
 };
+
+function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
+  if (!Array.isArray(rawMedia)) return [];
+  const normalized = rawMedia
+    .map((m) => {
+      if (!m) return null;
+      if (typeof m === 'string') {
+        return {
+          url: m,
+          caption: fallbackTitle,
+          isCover: false,
+          isVisible: true,
+        };
+      }
+      if (!m.url) return null;
+      return {
+        ...m,
+        url: m.url,
+        caption: typeof m.caption === 'string' ? m.caption : '',
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible === false ? false : true,
+      };
+    })
+    .filter(Boolean);
+
+  if (normalized.length > 0 && !normalized.some((x) => x.isCover)) {
+    normalized[0].isCover = true;
+  }
+  return normalized;
+}
+
+function MediaCaptionVisibilityEditor({
+  mediaList = [],
+  onChange,
+  label = 'Caption & chọn ảnh hiển thị',
+}) {
+  const items = normalizeMediaList(mediaList);
+
+  if (items.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-400">
+        Tải hoặc thêm ảnh ở khung phía trên để nhập <b>caption</b> và chọn ảnh nào được hiển thị.
+      </div>
+    );
+  }
+
+  function updateCaption(index, captionText) {
+    const next = items.map((item, idx) =>
+      idx === index ? { ...item, caption: captionText } : item
+    );
+    onChange(next);
+  }
+
+  function toggleVisible(index) {
+    const next = items.map((item, idx) => {
+      if (idx !== index) return item;
+      const nextVisible = item.isVisible === false ? true : false;
+      return {
+        ...item,
+        isVisible: nextVisible,
+        isCover: !nextVisible ? false : item.isCover,
+      };
+    });
+
+    if (!next.some((x) => x.isCover)) {
+      const firstVisibleIdx = next.findIndex((x) => x.isVisible !== false);
+      if (firstVisibleIdx !== -1) next[firstVisibleIdx].isCover = true;
+    }
+    onChange(next);
+  }
+
+  function setCoverPhoto(index) {
+    const next = items.map((item, idx) => ({
+      ...item,
+      isVisible: idx === index ? true : item.isVisible,
+      isCover: idx === index,
+    }));
+    onChange(next);
+  }
+
+  function setAllVisibility(visible) {
+    const next = items.map((item, idx) => ({
+      ...item,
+      isVisible: visible,
+      isCover: visible ? item.isCover || idx === 0 : false,
+    }));
+    onChange(next);
+  }
+
+  const visibleCount = items.filter((x) => x.isVisible !== false).length;
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-extrabold text-slate-800">{label}</div>
+          <div className="text-[11px] text-slate-500">
+            Đang chọn hiển thị <b>{visibleCount}/{items.length}</b> ảnh • Nhập chú thích cho từng ảnh
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAllVisibility(true)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
+          >
+            Chọn tất cả
+          </button>
+          <button
+            type="button"
+            onClick={() => setAllVisibility(false)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            Bỏ chọn tất cả
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        {items.map((item, idx) => {
+          const isShown = item.isVisible !== false;
+          return (
+            <div
+              key={`${item.url}-${item._id || idx}`}
+              className={`flex items-start gap-3 rounded-xl border p-2.5 transition ${
+                isShown
+                  ? 'border-teal-200 bg-white shadow-2xs'
+                  : 'border-slate-200/80 bg-slate-100/70 opacity-70'
+              }`}
+            >
+              <img
+                src={item.url}
+                alt={item.caption || `Ảnh ${idx + 1}`}
+                className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+              />
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={isShown}
+                      onChange={() => toggleVisible(idx)}
+                      className="h-3.5 w-3.5 rounded accent-teal-700"
+                    />
+                    <span>Hiển thị ảnh</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setCoverPhoto(idx)}
+                    title="Đặt làm ảnh bìa"
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                      item.isCover
+                        ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+                        : 'bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-700'
+                    }`}
+                  >
+                    <Star size={10} className={item.isCover ? 'fill-current' : ''} />
+                    <span>{item.isCover ? 'Ảnh bìa' : 'Đặt bìa'}</span>
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={item.caption || ''}
+                  onChange={(e) => updateCaption(idx, e.target.value)}
+                  placeholder="Nhập caption (VD: Phòng Deluxe giường đôi)..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 outline-none focus:border-teal-600"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function buildComboPayload(raw) {
   const mode = String(raw.bookingMode || 'OVERNIGHT').toUpperCase();
@@ -275,7 +455,7 @@ export default function HostAccommodationsPage() {
           : ['RECEPTION_24_7'],
       checkInInstruction: acc.checkInInstruction || '',
       amenityIds: normalizedAmenityIds,
-      media: Array.isArray(acc.media) ? acc.media : [],
+      media: normalizeMediaList(acc.media || [], acc.title),
     });
     setShowAccForm(true);
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -299,6 +479,14 @@ export default function HostAccommodationsPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const cleanMedia = normalizeMediaList(accForm.media, accForm.title.trim()).map((m) => ({
+        ...(m._id ? { _id: m._id } : {}),
+        url: m.url,
+        caption: String(m.caption || accForm.title.trim() || '').trim(),
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible !== false,
+      }));
+
       const payload = {
         title: accForm.title.trim(),
         category: accForm.category,
@@ -321,9 +509,12 @@ export default function HostAccommodationsPage() {
         },
         checkInTypes: accForm.checkInTypes,
         checkInInstruction: accForm.checkInInstruction.trim(),
-        specs: { starRating: Number(accForm.starRating || 4), totalRoomsCount: 0 },
+        specs: {
+          starRating: Number(accForm.starRating || 4),
+          totalRoomsCount: Math.max(1, Number(accForm.totalRoomsCount || 1)),
+        },
         amenityIds: accForm.amenityIds,
-        media: accForm.media,
+        media: cleanMedia,
       };
 
       if (editingAccId) {
@@ -347,6 +538,14 @@ export default function HostAccommodationsPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const cleanRtMedia = normalizeMediaList(rtForm.media, rtForm.name.trim()).map((m) => ({
+        ...(m._id ? { _id: m._id } : {}),
+        url: m.url,
+        caption: String(m.caption || rtForm.name.trim() || '').trim(),
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible !== false,
+      }));
+
       const pkgPayload = {
         ...buildComboPayload({
           name: rtForm.packageName,
@@ -371,12 +570,12 @@ export default function HostAccommodationsPage() {
         maxChildren: Number(rtForm.maxChildren || 1),
         bedType: rtForm.bedType.trim(),
         amenityIds: rtForm.amenityIds,
-        media: rtForm.media,
+        media: cleanRtMedia,
         roomUnits: [
           {
             roomNumber: rtForm.roomNumber.trim(),
             floor: Number(rtForm.floor || 1),
-            media: rtForm.media,
+            media: cleanRtMedia,
             ratePackages: [pkgPayload],
           },
         ],
@@ -533,11 +732,19 @@ export default function HostAccommodationsPage() {
     if (!mediaTargetRt) return;
     setSubmitting(true);
     try {
-      await api.roomTypes.update(mediaTargetRt._id, { media: rtMediaDraft });
+      const cleanMedia = normalizeMediaList(rtMediaDraft, mediaTargetRt.name).map((m) => ({
+        ...(m._id ? { _id: m._id } : {}),
+        url: m.url,
+        caption: String(m.caption || mediaTargetRt.name || '').trim(),
+        isCover: Boolean(m.isCover),
+        isVisible: m.isVisible !== false,
+      }));
+
+      await api.roomTypes.update(mediaTargetRt._id, { media: cleanMedia });
       setMediaTargetRt(null);
       setRtMediaDraft([]);
       await refreshRoomTypes(accId);
-      notify('Đã cập nhật hình ảnh phòng!');
+      notify('Đã cập nhật caption, trạng thái hiển thị & ảnh phòng!');
     } catch (err) {
       notify(err.message || 'Lỗi lưu hình ảnh phòng', true);
     } finally {
@@ -561,7 +768,7 @@ export default function HostAccommodationsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Khách sạn, Resort &amp; Homestay của tôi</h1>
           <p className="text-sm text-slate-500">
-            Cấu hình khung qua đêm (mặc định 19:00 → 12:00), thêm/sửa/xóa combo giờ (2h, 4h...), combo ngày &amp; ảnh phòng
+            Cấu hình khung qua đêm (mặc định 19:00 → 12:00), caption &amp; chọn ảnh hiển thị, combo giờ/ngày &amp; ảnh phòng
           </p>
         </div>
         <Button onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}>
@@ -581,7 +788,7 @@ export default function HostAccommodationsPage() {
                 {editingAccId ? 'Chỉnh sửa thông tin cơ sở lưu trú' : 'Đăng cơ sở lưu trú mới'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Điền đầy đủ tên cơ sở, loại hình, khung giờ qua đêm (19:00 → 12:00), tiện ích và vị trí bản đồ.
+                Điền đầy đủ tên cơ sở, loại hình, khung giờ qua đêm (19:00 → 12:00), caption &amp; chọn ảnh hiển thị.
               </p>
             </div>
             <button
@@ -778,7 +985,18 @@ export default function HostAccommodationsPage() {
 
           <MediaUploader
             mediaList={accForm.media}
-            onChange={(nextMedia) => setAccForm({ ...accForm, media: nextMedia })}
+            onChange={(nextMedia) =>
+              setAccForm((prev) => ({
+                ...prev,
+                media: normalizeMediaList(nextMedia, prev.title),
+              }))
+            }
+          />
+
+          <MediaCaptionVisibilityEditor
+            mediaList={accForm.media}
+            label="Caption & chọn ảnh hiển thị cho cơ sở lưu trú"
+            onChange={(nextMedia) => setAccForm((prev) => ({ ...prev, media: nextMedia }))}
           />
 
           <div className="flex justify-end gap-2">
@@ -805,9 +1023,14 @@ export default function HostAccommodationsPage() {
           {(data?.accommodations || []).map((acc) => {
             const isExpanded = expandedAccId === acc._id;
             const roomTypes = roomTypesByAcc[acc._id] || [];
+            const visibleMedia = (acc.media || []).filter((m) => m.isVisible !== false);
+            const coverObj =
+              visibleMedia.find((m) => m.isCover) ||
+              visibleMedia[0] ||
+              acc.media?.find((m) => m.isCover) ||
+              acc.media?.[0];
             const cover =
-              acc.media?.find((m) => m.isCover)?.url ||
-              acc.media?.[0]?.url ||
+              coverObj?.url ||
               'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=600&q=80';
             const rate = acc.pricing?.defaultProfitPercent ?? 10;
 
@@ -821,7 +1044,7 @@ export default function HostAccommodationsPage() {
                 <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
                   <img
                     src={cover}
-                    alt={acc.title}
+                    alt={coverObj?.caption || acc.title}
                     className="h-24 w-36 shrink-0 rounded-xl object-cover"
                   />
                   <div className="space-y-1.5">
@@ -835,11 +1058,17 @@ export default function HostAccommodationsPage() {
                       </span>
                     </div>
 
-                    <p className="flex items-center gap-1 text-xs text-slate-500">
-                      <MapPin size={13} />{' '}
-                      {[acc.location?.addressDetail, acc.location?.ward, acc.location?.city]
-                        .filter(Boolean)
-                        .join(', ')}
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin size={13} />
+                        {[acc.location?.addressDetail, acc.location?.ward, acc.location?.city]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                        <Eye size={12} className="text-teal-700" />
+                        Hiển thị {visibleMedia.length}/{(acc.media || []).length} ảnh
+                      </span>
                     </p>
 
                     <div className="flex flex-wrap gap-1.5">
@@ -1096,7 +1325,18 @@ export default function HostAccommodationsPage() {
 
                         <MediaUploader
                           mediaList={rtForm.media}
-                          onChange={(nextMedia) => setRtForm({ ...rtForm, media: nextMedia })}
+                          onChange={(nextMedia) =>
+                            setRtForm((prev) => ({
+                              ...prev,
+                              media: normalizeMediaList(nextMedia, prev.name),
+                            }))
+                          }
+                        />
+
+                        <MediaCaptionVisibilityEditor
+                          mediaList={rtForm.media}
+                          label="Caption & chọn ảnh hiển thị cho hạng phòng"
+                          onChange={(nextMedia) => setRtForm((prev) => ({ ...prev, media: nextMedia }))}
                         />
 
                         <div className="flex justify-end gap-2">
@@ -1123,6 +1363,9 @@ export default function HostAccommodationsPage() {
                         {roomTypes.map((rt) => {
                           const isAddingUnit = unitFormTargetRtId === rt._id;
                           const isEditingMedia = mediaTargetRt?._id === rt._id;
+                          const visibleRtMedia = (rt.media || []).filter(
+                            (m) => m.isVisible !== false
+                          );
 
                           return (
                             <div
@@ -1157,13 +1400,16 @@ export default function HostAccommodationsPage() {
                                       if (isEditingMedia) setMediaTargetRt(null);
                                       else {
                                         setMediaTargetRt(rt);
-                                        setRtMediaDraft(rt.media || []);
+                                        setRtMediaDraft(
+                                          normalizeMediaList(rt.media || [], rt.name)
+                                        );
                                         setUnitFormTargetRtId(null);
                                         resetPackagePanel();
                                       }
                                     }}
                                   >
-                                    <ImageIcon size={13} /> Ảnh phòng ({(rt.media || []).length})
+                                    <ImageIcon size={13} /> Ảnh phòng ({visibleRtMedia.length}/
+                                    {(rt.media || []).length})
                                   </Button>
                                   <Button
                                     type="button"
@@ -1251,10 +1497,17 @@ export default function HostAccommodationsPage() {
                               {isEditingMedia && (
                                 <form
                                   onSubmit={(e) => handleSaveMedia(e, acc._id)}
-                                  className="space-y-2 rounded-xl bg-indigo-50/40 p-3"
+                                  className="space-y-3 rounded-xl bg-indigo-50/40 p-3.5"
                                 >
                                   <MediaUploader
                                     mediaList={rtMediaDraft}
+                                    onChange={(nextMedia) =>
+                                      setRtMediaDraft(normalizeMediaList(nextMedia, rt.name))
+                                    }
+                                  />
+                                  <MediaCaptionVisibilityEditor
+                                    mediaList={rtMediaDraft}
+                                    label="Caption & chọn ảnh hiển thị của hạng phòng"
                                     onChange={setRtMediaDraft}
                                   />
                                   <div className="flex justify-end gap-2">
