@@ -1,10 +1,18 @@
-import { Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import Header from './../components/layout/Header'
 import Footer from '../components/layout/Footer';
 
 
 export default function UserLayout() {
+const { pathname, search } = useLocation();
 
+useEffect(() => {
+  if ('scrollRestoration' in window.history) {
+    window.history.scrollRestoration = 'manual';
+  }
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+}, [pathname, search]);
 
   return (
     // Thêm class flex để footer luôn nằm dưới đáy nếu nội dung ngắn
