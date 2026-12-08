@@ -44,6 +44,13 @@ const CHECKIN_FILTER_OPTIONS = [
   { value: 'EXPRESS_CHECKIN', label: 'Check-in nhanh' },
 ];
 
+const STAY_SUBTYPE_TABS = [
+  { key: 'ALL', label: 'Tất cả lưu trú' },
+  { key: 'HOTEL', label: 'Khách sạn' },
+  { key: 'HOMESTAY', label: 'Homestay' },
+  { key: 'RESORT', label: 'Resort' },
+];
+
 function formatCheckInLabel(rawCode) {
   if (!rawCode) return '';
   if (typeof rawCode === 'object') {
@@ -204,15 +211,15 @@ function normalizeAccommodation(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-          url: m.url,
-          caption: m.caption || item.title,
-        }))
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
         : [
-          {
-            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-            caption: item.title,
-          },
-        ],
+            {
+              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
     description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
   };
 }
@@ -250,15 +257,15 @@ function normalizeRentalRoom(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-          url: m.url,
-          caption: m.caption || item.title,
-        }))
+            url: m.url,
+            caption: m.caption || item.title,
+          }))
         : [
-          {
-            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-            caption: item.title,
-          },
-        ],
+            {
+              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+              caption: item.title,
+            },
+          ],
     description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
 }
@@ -280,6 +287,7 @@ export default function Home() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [category, setCategory] = useState('ALL');
+  const [staySubType, setStaySubType] = useState('ALL');
   const [checkInFilter, setCheckInFilter] = useState('ALL');
   const [city, setCity] = useState('ALL');
   const [district, setDistrict] = useState('ALL');
@@ -293,9 +301,13 @@ export default function Home() {
 
   const [showAllFeaturedCities, setShowAllFeaturedCities] = useState(false);
   const [showAllStays, setShowAllStays] = useState(false);
+  const [showAllHotels, setShowAllHotels] = useState(false);
+  const [showAllHomestays, setShowAllHomestays] = useState(false);
+  const [showAllResorts, setShowAllResorts] = useState(false);
   const [showAllRooms, setShowAllRooms] = useState(false);
   const [viewportTier, setViewportTier] = useState(getViewportTier);
   const [keyword, setKeyword] = useState('');
+
   const showToast = (message) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message }]);
@@ -422,10 +434,10 @@ export default function Home() {
       city === 'ALL'
         ? rawList
         : rawList.filter((loc) =>
-          [loc.Name, loc.FullName]
-            .filter(Boolean)
-            .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
-        );
+            [loc.Name, loc.FullName]
+              .filter(Boolean)
+              .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
+          );
 
     const fromLocales = matchedLocales.flatMap((loc) => {
       const subItems = Array.isArray(loc.Districts)
@@ -508,6 +520,7 @@ export default function Home() {
   const resetAllFilters = () => {
     setKeyword('');
     setCategory('ALL');
+    setStaySubType('ALL');
     setCheckInFilter('ALL');
     setCity('ALL');
     setDistrict('ALL');
@@ -579,15 +592,12 @@ export default function Home() {
     sortBy,
   ]);
 
+  // Nhóm 2: Thuê dài hạn theo tháng (Phòng trọ & Căn hộ)
   const rooms = filteredListings.filter((item) => item.category === 'ROOM');
 
-  const stays = useMemo(() => {
-    const baseStays = filteredListings.filter(
-      (item) =>
-        item.category === 'HOTEL' ||
-        item.category === 'RESORT' ||
-        item.category === 'HOMESTAY'
-    );
+  // Nhóm 1: Lưu trú theo đêm (Khách sạn, Homestay, Resort...)
+  const allOvernightStays = useMemo(() => {
+    const baseStays = filteredListings.filter((item) => item.entityType === 'ACCOMMODATION');
     if (checkInFilter === 'ALL') return baseStays;
     const targetLabel = CHECKIN_LABELS[checkInFilter] || checkInFilter;
     return baseStays.filter(
@@ -597,13 +607,49 @@ export default function Home() {
     );
   }, [filteredListings, checkInFilter]);
 
+  // Tách riêng từng loại hình trong nhóm Lưu trú theo đêm
+  const hotels = useMemo(
+    () => allOvernightStays.filter((item) => item.category === 'HOTEL'),
+    [allOvernightStays]
+  );
+  const homestays = useMemo(
+    () => allOvernightStays.filter((item) => item.category === 'HOMESTAY'),
+    [allOvernightStays]
+  );
+  const resorts = useMemo(
+    () => allOvernightStays.filter((item) => item.category === 'RESORT'),
+    [allOvernightStays]
+  );
+  const otherStays = useMemo(
+    () =>
+      allOvernightStays.filter(
+        (item) => !['HOTEL', 'HOMESTAY', 'RESORT'].includes(item.category)
+      ),
+    [allOvernightStays]
+  );
+
+  // Danh sách hiển thị chính của khu vực Lưu trú theo đêm theo tab loại hình đang chọn
+  const stays = useMemo(() => {
+    if (staySubType === 'HOTEL') return hotels;
+    if (staySubType === 'HOMESTAY') return homestays;
+    if (staySubType === 'RESORT') return resorts;
+    return allOvernightStays;
+  }, [staySubType, hotels, homestays, resorts, allOvernightStays]);
+
   useEffect(() => {
     setShowAllStays(false);
+    setShowAllHotels(false);
+    setShowAllHomestays(false);
+    setShowAllResorts(false);
     setShowAllRooms(false);
   }, [
     stays.length,
+    hotels.length,
+    homestays.length,
+    resorts.length,
     rooms.length,
     category,
+    staySubType,
     checkInFilter,
     city,
     district,
@@ -621,6 +667,10 @@ export default function Home() {
 
   const visibleStays = showAllStays ? stays : stays.slice(0, cardsInitialLimit);
   const hasMoreStays = stays.length > cardsInitialLimit;
+
+  const visibleHotels = showAllHotels ? hotels : hotels.slice(0, cardsInitialLimit);
+  const visibleHomestays = showAllHomestays ? homestays : homestays.slice(0, cardsInitialLimit);
+  const visibleResorts = showAllResorts ? resorts : resorts.slice(0, cardsInitialLimit);
 
   const handleGoToDetail = (item) => {
     navigate(getDetailRoute(item));
@@ -737,6 +787,16 @@ export default function Home() {
     );
   };
 
+  const staySubTypeCounts = {
+    ALL: allOvernightStays.length,
+    HOTEL: hotels.length,
+    HOMESTAY: homestays.length,
+    RESORT: resorts.length,
+  };
+
+  const activeStaySubTypeLabel =
+    STAY_SUBTYPE_TABS.find((t) => t.key === staySubType)?.label || 'Khách sạn, Homestay & Resort';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
       {/* Toast thông báo */}
@@ -769,6 +829,7 @@ export default function Home() {
         onResetFilters={resetAllFilters}
         onSearchSubmit={handleSearchSubmit}
       />
+
       {/* 3. THÀNH PHỐ NỔI BẬT */}
       <section
         id="thanh-pho-noi-bat"
@@ -866,7 +927,7 @@ export default function Home() {
 
       <NearbyMapSection />
 
-      {/* 4. DANH SÁCH CHỖ Ở */}
+      {/* 4. DANH SÁCH CHỖ Ở (GIỮ 2 NHÓM: LƯU TRÚ THEO ĐÊM & THUÊ DÀI HẠN THEO THÁNG) */}
       <div
         id="danh-sach-cho-o"
         className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:space-y-14 sm:px-6 sm:py-12 lg:space-y-16 lg:px-8 lg:py-16"
@@ -886,7 +947,7 @@ export default function Home() {
             <p className="mt-0.5 text-xs font-bold text-slate-900 sm:text-sm lg:text-base">
               {loading
                 ? 'Đang tải dữ liệu từ hệ thống...'
-                : `Hiển thị ${rooms.length} phòng trọ & căn hộ và ${stays.length} khách sạn, resort & homestay`}
+                : `Hiển thị ${rooms.length} phòng trọ & căn hộ (thuê dài hạn) và ${allOvernightStays.length} chỗ lưu trú theo đêm (${hotels.length} khách sạn, ${homestays.length} homestay, ${resorts.length} resort)`}
             </p>
           </div>
 
@@ -894,10 +955,11 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${onlySaved
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
+                onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-200 hover:bg-rose-50'
-                }`}
+              }`}
             >
               <svg className="h-4 w-4 shrink-0 fill-current text-rose-500" viewBox="0 0 24 24">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
@@ -919,22 +981,42 @@ export default function Home() {
           </div>
         </div>
 
-        {/* KHU VỰC 1: KHÁCH SẠN, HOMESTAY & RESORT */}
-        <section id="danh-sach-ks-resort" className="scroll-mt-20 sm:scroll-mt-24">
-          <div className="mb-5 flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-3.5 sm:mb-6 lg:flex-row lg:items-end lg:pb-4">
+        {/* NHÓM 1: LƯU TRÚ THEO ĐÊM (PHÂN CHIA RIÊNG KHÁCH SẠN, HOMESTAY, RESORT) */}
+        <section id="danh-sach-ks-resort" className="scroll-mt-20 space-y-8 sm:scroll-mt-24">
+          <div className="flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-3.5 lg:flex-row lg:items-end lg:pb-4">
             <div>
               <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
-                • Lưu trú theo đêm.
+                - Lưu trú theo đêm.
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
-                Khách sạn, Homestay &amp; Resort
+                {staySubType === 'ALL'
+                  ? 'Khách sạn, Homestay & Resort'
+                  : activeStaySubTypeLabel}
               </h2>
               <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
-                {stays.length} cơ sở lưu trú
+                {stays.length} cơ sở lưu trú • Khách sạn ({hotels.length}) • Homestay ({homestays.length}) • Resort ({resorts.length})
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {STAY_SUBTYPE_TABS.map((tab) => {
+                const active = staySubType === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStaySubType(tab.key)}
+                    className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
+                      active
+                        ? 'border-teal-600 bg-teal-600 text-white shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500 hover:text-teal-700'
+                    }`}
+                  >
+                    {tab.label} 
+                  </button>
+                );
+              })}
+
               <select
                 value={checkInFilter}
                 onChange={(e) => setCheckInFilter(e.target.value)}
@@ -969,7 +1051,7 @@ export default function Home() {
                   >
                     {showAllStays
                       ? 'Thu gọn danh sách'
-                      : `Xem thêm (${stays.length - cardsInitialLimit} khách sạn & resort khác)`}
+                      : `Xem thêm (${stays.length - cardsInitialLimit} cơ sở lưu trú khác)`}
                   </button>
                 </div>
               )}
@@ -977,7 +1059,7 @@ export default function Home() {
           ) : (
             <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center sm:py-12">
               <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                Không có khách sạn &amp; resort phù hợp
+                Không có {activeStaySubTypeLabel.toLowerCase()} phù hợp
               </h3>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                 Thử đổi thành phố, kiểu check-in hoặc đặt lại bộ lọc để xem các cơ sở khác.
@@ -991,14 +1073,151 @@ export default function Home() {
               </button>
             </div>
           )}
+
+          {/* Các mục riêng biệt khi xem toàn bộ lưu trú theo đêm */}
+          {!loading && staySubType === 'ALL' && allOvernightStays.length > 0 && (
+            <div className="space-y-8 pt-2">
+              {hotels.length > 0 && (
+                <div id="muc-khach-san" className="scroll-mt-24">
+                  <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div>
+                      <h3 className="mt-1.5 text-xl font-medium text-slate-900 sm:text-2xl lg:text-3xl">
+                        Khách sạn
+                      </h3>
+                      <p className="text-xs font-semibold text-teal-700">
+                        {hotels.length} khách sạn lưu trú theo đêm
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/hotels')}
+                      className="cursor-pointer text-xs font-bold text-teal-700 hover:underline sm:text-sm"
+                    >
+                      Xem tất cả khách sạn →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                    {visibleHotels.map(renderCard)}
+                  </div>
+                  {hotels.length > cardsInitialLimit && (
+                    <div className="mt-5 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllHotels((prev) => !prev)}
+                        className="cursor-pointer rounded-xl border border-teal-600 bg-white px-4 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-600 hover:text-white"
+                      >
+                        {showAllHotels
+                          ? 'Thu gọn khách sạn'
+                          : `Xem thêm khách sạn (${hotels.length - cardsInitialLimit})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {homestays.length > 0 && (
+                <div id="muc-homestay" className="scroll-mt-24">
+                  <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div>
+                      <h3 className="mt-1.5 text-xl font-medium text-slate-900 sm:text-2xl lg:text-3xl">
+                        Homestay
+                      </h3>
+                      <p className="text-xs font-semibold text-teal-700">
+                        {homestays.length} homestay lưu trú theo đêm
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/homestays')}
+                      className="cursor-pointer text-xs font-bold text-teal-700 hover:underline sm:text-sm"
+                    >
+                      Xem tất cả Homestays →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                    {visibleHomestays.map(renderCard)}
+                  </div>
+                  {homestays.length > cardsInitialLimit && (
+                    <div className="mt-5 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllHomestays((prev) => !prev)}
+                        className="cursor-pointer rounded-xl border border-teal-600 bg-white px-4 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-600 hover:text-white"
+                      >
+                        {showAllHomestays
+                          ? 'Thu gọn homestay'
+                          : `Xem thêm homestay (${homestays.length - cardsInitialLimit})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {resorts.length > 0 && (
+                <div id="muc-resort" className="scroll-mt-24">
+                  <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div>
+                      <h3 className="mt-1.5 text-xl font-medium text-slate-900 sm:text-2xl lg:text-3xl">
+                        Resort
+                      </h3>
+                      <p className="text-xs font-semibold text-teal-700">
+                        {resorts.length} resort lưu trú theo đêm
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/resorts')}
+                      className="cursor-pointer text-xs font-bold text-teal-700 hover:underline sm:text-sm"
+                    >
+                      Xem tất cả Resorts →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                    {visibleResorts.map(renderCard)}
+                  </div>
+                  {resorts.length > cardsInitialLimit && (
+                    <div className="mt-5 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllResorts((prev) => !prev)}
+                        className="cursor-pointer rounded-xl border border-teal-600 bg-white px-4 py-2 text-xs font-bold text-teal-700 transition hover:bg-teal-600 hover:text-white"
+                      >
+                        {showAllResorts
+                          ? 'Thu gọn resort'
+                          : `Xem thêm resort (${resorts.length - cardsInitialLimit})`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {otherStays.length > 0 && (
+                <div id="muc-luu-tru-khac" className="scroll-mt-24">
+                  <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div>
+                      <h3 className="mt-1.5 text-xl font-medium text-slate-900 sm:text-2xl lg:text-2xl">
+                        Lưu trú khác
+                      </h3>
+                      <p className="text-xs font-semibold text-teal-700">
+                        {otherStays.length} cơ sở lưu trú theo đêm khác
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                    {otherStays.map(renderCard)}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
-        {/* KHU VỰC 2: PHÒNG TRỌ & CĂN HỘ */}
+        {/* NHÓM 2: THUÊ DÀI HẠN THEO THÁNG (PHÒNG TRỌ & CĂN HỘ) */}
         <section id="danh-sach-rental-rooms" className="scroll-mt-20 sm:scroll-mt-24">
           <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/20 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
             <div>
               <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
-                • Thuê dài hạn theo tháng.
+                - Thuê dài hạn theo tháng.
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                 Phòng trọ &amp; Căn hộ

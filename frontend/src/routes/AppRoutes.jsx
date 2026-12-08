@@ -54,6 +54,8 @@ export default function AppRoutes() {
         <Route path="/resorts" element={<GuesthousesPage defaultCategory="RESORT" />} />
         <Route path="/guesthouses" element={<GuesthousesPage defaultCategory="HOTEL" />} />
         <Route path="/accommodations" element={<GuesthousesPage defaultCategory="HOTEL" />} />
+        <Route path="/villas" element={<GuesthousesPage defaultCategory="VILLA" />} />
+
 
         <Route path="rental-rooms" element={<RoomsPage />} />
         <Route path="login" element={<LoginPage />} />

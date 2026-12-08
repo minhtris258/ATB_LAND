@@ -9,12 +9,14 @@ const MENU_TABS = [
   { key: 'HOTEL', label: 'Khách Sạn', path: '/hotels' },
   { key: 'HOMESTAY', label: 'Homestay', path: '/homestays' },
   { key: 'RESORT', label: 'Resort', path: '/resorts' },
+  { key: 'VILLA', label: 'Villa', path: '/villas' },
 ];
 
 const CATEGORY_LABELS = {
   HOTEL: 'Khách Sạn',
   HOMESTAY: 'Homestay',
   RESORT: 'Resort',
+  VILLA: 'Villa',
 };
 
 const STAY_PRICE_OPTIONS = [
@@ -51,6 +53,9 @@ function normalizeStayType(rawValue) {
   }
   if (['resort', 'khunghiduong', 'khunghiduongresort'].includes(normalized)) {
     return 'RESORT';
+  }
+  if (['villa', 'bietthu', 'villabietthu'].includes(normalized)) {
+    return 'VILLA';
   }
   return 'HOTEL';
 }
@@ -164,6 +169,7 @@ export default function GuesthousesPage() {
     const p = location.pathname.toLowerCase();
     if (p.includes('homestay')) return 'HOMESTAY';
     if (p.includes('resort')) return 'RESORT';
+    if (p.includes('villa')) return 'VILLA';
     if (p.includes('hotel')) return 'HOTEL';
     return 'HOTEL';
   }, [location.pathname]);
@@ -455,7 +461,7 @@ export default function GuesthousesPage() {
         ))}
       </div>
 
-      {/* Banner đầu trang Khách Sạn, Homestay & Resort */}
+      {/* Banner đầu trang Khách Sạn, Homestay, Resort & Villa */}
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pb-14 pt-10 text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-slate-100 bg-white p-4 text-slate-800 shadow-xl sm:p-6">

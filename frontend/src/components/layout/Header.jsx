@@ -120,10 +120,10 @@ const MEGA_MENU_CONFIG = {
 const NAV_ITEMS = [
   { label: 'Khách Sạn', to: '/hotels', hasMega: true },
   { label: 'Resort', to: '/resorts', hasMega: true },
+  { label: 'Villa', to: '/villas', hasMega: true },
   { label: 'Homestay', to: '/homestays', hasMega: true },
   { label: 'Căn Hộ mini', to: '/rental-rooms', hasMega: true },
   { label: 'Tòa nhà nổi bật', to: '/toa-nha-noi-bat' },
-  { label: 'Booking Tự Động', to: '/booking-tu-dong' },
   { label: 'Quy chế & Pháp lý', to: '/quy-che-phap-ly' },
 ];
 
