@@ -3,7 +3,11 @@ import Accommodation from '../models/Accommodation.js';
 import Room from '../models/Room.js';
 import User from '../models/User.js';
 import SystemSetting from '../models/SystemSetting.js';
-import { enrichRoomWithCustomerPrices } from '../utils/pricingHelper.js';
+import {
+  enrichRoomWithCustomerPrices,
+  resolveProfitPercent,
+  applyProfitMarkup,
+} from '../utils/pricingHelper.js';
 
 function toSlug(text) {
   return (
@@ -269,6 +273,8 @@ export async function createAccommodation(req, res) {
         defaultProfitPercent: resolvedProfitPercent,
         checkInTime: pricing?.checkInTime || '14:00',
         checkOutTime: pricing?.checkOutTime || '12:00',
+        overnightCheckInTime: pricing?.overnightCheckInTime || '19:00',
+        overnightCheckOutTime: pricing?.overnightCheckOutTime || '12:00',
       },
       checkInTypes:
         Array.isArray(checkInTypes) && checkInTypes.length > 0
@@ -293,22 +299,31 @@ export async function createAccommodation(req, res) {
       }));
       createdRooms = await Room.insertMany(docs);
 
-      let minPrice = Infinity;
+      let minCustomerPrice = Infinity;
       let totalUnits = 0;
       for (const r of createdRooms) {
-        totalUnits += Array.isArray(r.roomUnits) ? r.roomUnits.length : 0;
-        for (const u of r.roomUnits || []) {
+        const units = Array.isArray(r.roomUnits) ? r.roomUnits : [];
+        totalUnits += units.length;
+        for (const u of units) {
           for (const pkg of u.ratePackages || []) {
-            if (pkg.isActive !== false && typeof pkg.price === 'number' && pkg.price < minPrice) {
-              minPrice = pkg.price;
+            if (pkg.isActive !== false && typeof pkg.price === 'number') {
+              const rate = resolveProfitPercent(pkg, newItem);
+              const { customerPrice } = applyProfitMarkup(pkg.price, rate);
+              if (customerPrice < minCustomerPrice) {
+                minCustomerPrice = customerPrice;
+              }
             }
           }
         }
       }
 
       const updateFields = {};
-      if (minPrice !== Infinity) updateFields['pricing.minNightlyPrice'] = minPrice;
-      if (totalUnits > 0) updateFields['specs.totalRoomsCount'] = totalUnits;
+      if (minCustomerPrice !== Infinity) {
+        updateFields['pricing.minNightlyPrice'] = minCustomerPrice;
+      }
+      if (totalUnits > 0) {
+        updateFields['specs.totalRoomsCount'] = totalUnits;
+      }
 
       if (Object.keys(updateFields).length > 0) {
         await Accommodation.findByIdAndUpdate(newItem._id, updateFields);
