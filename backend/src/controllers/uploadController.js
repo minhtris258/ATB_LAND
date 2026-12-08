@@ -3,13 +3,6 @@ import os from 'os';
 import path from 'path';
 import { v2 as cloudinary } from 'cloudinary';
 
-console.log('[UPLOAD_DEBUG]', {
-  hasVer: Boolean(process.env.VERCEL),
-  cloudName: JSON.stringify(process.env.CLOUDINARY_CLOUD_NAME),
-  apiKeyLen: (process.env.CLOUDINARY_API_KEY || '').trim().length,
-  apiSecretLen: (process.env.CLOUDINARY_API_SECRET || '').trim().length,
-  cloudinaryKeys: Object.keys(process.env).filter((k) => k.includes('CLOUD')),
-});
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const ENABLE_LOCAL_NAS =
   process.env.ENABLE_LOCAL_NAS_STAGING === 'true' || !IS_VERCEL;
@@ -20,13 +13,49 @@ export const NAS_STAGING_DIR =
     ? path.join(os.tmpdir(), 'atb-land-nas-staging')
     : path.resolve(process.cwd(), 'uploads', 'nas-staging'));
 
+function cleanEnv(val = '') {
+  return String(val || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '');
+}
+
+function configureCloudinary() {
+  const cloudName = cleanEnv(process.env.CLOUDINARY_CLOUD_NAME);
+  const apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
+  const apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
+
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error(
+      'Thiếu cấu hình Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).'
+    );
+  }
+
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+  });
+}
+
+function uploadBufferToCloudinary(file, mediaType) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: `atb-land/${mediaType}s`,
+        resource_type: mediaType === 'video' ? 'video' : 'image',
+      },
+      (err, result) => {
+        if (err) return reject(err);
+        return resolve(result);
+      }
+    );
+    stream.end(file.buffer);
+  });
+}
+
 export async function uploadMediaFiles(req, res) {
   try {
-    cloudinary.config({
-      cloud_name: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
-      api_key: (process.env.CLOUDINARY_API_KEY || '').trim(),
-      api_secret: (process.env.CLOUDINARY_API_SECRET || '').trim(),
-    });
+    configureCloudinary();
 
     const files = Array.isArray(req.files) ? req.files : [];
     if (files.length === 0) {
@@ -61,19 +90,10 @@ export async function uploadMediaFiles(req, res) {
       }
 
       const cloudResult = file.buffer
-        ? await new Promise((resolve, reject) => {
-            const stream = cloudinary.uploader.upload_stream(
-              {
-                folder: `atb-land/${mediaType}s`,
-                resource_type: isVideo ? 'video' : 'image',
-              },
-              (err, result) => (err ? reject(err) : resolve(result))
-            );
-            stream.end(file.buffer);
-          })
+        ? await uploadBufferToCloudinary(file, mediaType)
         : await cloudinary.uploader.upload(file.path, {
             folder: `atb-land/${mediaType}s`,
-            resource_type: isVideo ? 'video' : 'image',
+            resource_type: mediaType === 'video' ? 'video' : 'image',
           });
 
       if (file.path) {
@@ -91,6 +111,9 @@ export async function uploadMediaFiles(req, res) {
 
     return res.status(201).json({ success: true, data: uploaded });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({
+      success: false,
+      message: error?.message || 'Lỗi tải media lên Cloudinary.',
+    });
   }
 }
