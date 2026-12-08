@@ -20,13 +20,28 @@ function cleanEnv(val = '') {
 }
 
 function configureCloudinary() {
-  const cloudName = cleanEnv(process.env.CLOUDINARY_CLOUD_NAME);
-  const apiKey = cleanEnv(process.env.CLOUDINARY_API_KEY);
-  const apiSecret = cleanEnv(process.env.CLOUDINARY_API_SECRET);
+  const rawCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  const rawKey = process.env.CLOUDINARY_API_KEY;
+  const rawSecret = process.env.CLOUDINARY_API_SECRET;
+
+  const cloudName = cleanEnv(rawCloud);
+  const apiKey = cleanEnv(rawKey);
+  const apiSecret = cleanEnv(rawSecret);
+
+  console.log('[UPLOAD_DEBUG]', {
+    hasVer: Boolean(process.env.VERCEL),
+    cloudName: JSON.stringify(cloudName),
+    rawCloudName: JSON.stringify(rawCloud),
+    hasApiKey: Boolean(apiKey),
+    apiKeyLen: apiKey.length,
+    hasApiSecret: Boolean(apiSecret),
+    apiSecretLen: apiSecret.length,
+    cloudinaryKeys: Object.keys(process.env).filter((k) => k.includes('CLOUD')),
+  });
 
   if (!cloudName || !apiKey || !apiSecret) {
     throw new Error(
-      'Thiếu cấu hình Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).'
+      `Thiếu cấu hình Cloudinary (cloudName=${Boolean(cloudName)}, apiKey=${Boolean(apiKey)}, apiSecret=${Boolean(apiSecret)}).`
     );
   }
 
@@ -111,6 +126,7 @@ export async function uploadMediaFiles(req, res) {
 
     return res.status(201).json({ success: true, data: uploaded });
   } catch (error) {
+    console.error('[UPLOAD_MEDIA_ERROR]', error);
     return res.status(500).json({
       success: false,
       message: error?.message || 'Lỗi tải media lên Cloudinary.',
