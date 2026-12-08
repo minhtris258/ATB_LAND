@@ -1,15 +1,19 @@
 import { request } from './client';
 
 export const uploadApi = {
-  uploadImages(files) {
+  uploadMedia(files) {
     const formData = new FormData();
     Array.from(files || []).forEach((file) => {
-      formData.append('images', file);
+      formData.append('files', file);
     });
-    return request('/upload/images', {
+    return request('/upload/media', {
       method: 'POST',
       body: formData,
       isFormData: true,
     });
+  },
+
+  uploadImages(files) {
+    return this.uploadMedia(files);
   },
 };

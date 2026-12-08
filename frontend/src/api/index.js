@@ -10,6 +10,7 @@ export { mapApi } from './mapApi';
 export { uploadApi } from './uploadApi';
 export { settingApi } from './settingApi';
 export { userApi } from './userApi';
+export { uploadMedia } from './upload'
 
 import { authApi } from './authApi';
 import { amenityApi } from './amenityApi';

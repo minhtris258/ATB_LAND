@@ -96,7 +96,19 @@ const INITIAL_PKG_FORM = {
   minDays: 1,
   includedServices: 'Wifi miễn phí, Dọn phòng hằng ngày',
 };
-
+function getVideoPosterUrl(url = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.includes('/video/upload/')) {
+    const [base, query] = clean.split('?');
+    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
+    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
+      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
+      : `${withFrame}.jpg`;
+    return query ? `${asJpg}?${query}` : asJpg;
+  }
+  return '';
+}
 function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
   if (!Array.isArray(rawMedia)) return [];
   const normalized = rawMedia
@@ -217,20 +229,30 @@ function MediaCaptionVisibilityEditor({
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {items.map((item, idx) => {
           const isShown = item.isVisible !== false;
+          const isVideo = isVideoMedia(item);
           return (
             <div
               key={`${item.url}-${item._id || idx}`}
-              className={`flex items-start gap-3 rounded-xl border p-2.5 transition ${
-                isShown
-                  ? 'border-teal-200 bg-white shadow-2xs'
-                  : 'border-slate-200/80 bg-slate-100/70 opacity-70'
-              }`}
+              className={`flex items-start gap-3 rounded-xl border p-2.5 transition ${isShown
+                ? 'border-teal-200 bg-white shadow-2xs'
+                : 'border-slate-200/80 bg-slate-100/70 opacity-70'
+                }`}
             >
-              <img
-                src={item.url}
-                alt={item.caption || `Ảnh ${idx + 1}`}
-                className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
-              />
+              {isVideo ? (
+                <video
+                  src={item.url}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-950 object-cover"
+                />
+              ) : (
+                <img
+                  src={item.url}
+                  alt={item.caption || `Media ${idx + 1}`}
+                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+                />
+              )}
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-1.5">
@@ -241,29 +263,30 @@ function MediaCaptionVisibilityEditor({
                       onChange={() => toggleVisible(idx)}
                       className="h-3.5 w-3.5 rounded accent-teal-700"
                     />
-                    <span>Hiển thị ảnh</span>
+                    <span>Hiển thị {isVideo ? 'video' : 'ảnh'}</span>
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => setCoverPhoto(idx)}
-                    title="Đặt làm ảnh bìa"
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
-                      item.isCover
+                  {!isVideo && (
+                    <button
+                      type="button"
+                      onClick={() => setCoverPhoto(idx)}
+                      title="Đặt làm ảnh bìa"
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${item.isCover
                         ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
                         : 'bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-700'
-                    }`}
-                  >
-                    <Star size={10} className={item.isCover ? 'fill-current' : ''} />
-                    <span>{item.isCover ? 'Ảnh bìa' : 'Đặt bìa'}</span>
-                  </button>
+                        }`}
+                    >
+                      <Star size={10} className={item.isCover ? 'fill-current' : ''} />
+                      <span>{item.isCover ? 'Ảnh bìa' : 'Đặt bìa'}</span>
+                    </button>
+                  )}
                 </div>
 
                 <input
                   type="text"
                   value={item.caption || ''}
                   onChange={(e) => updateCaption(idx, e.target.value)}
-                  placeholder="Nhập caption (VD: Phòng Deluxe giường đôi)..."
+                  placeholder="Nhập caption cho ảnh / video..."
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 outline-none focus:border-teal-600"
                 />
               </div>
@@ -474,18 +497,29 @@ export default function HostAccommodationsPage() {
       return { ...prev, checkInTypes: next.length ? next : ['RECEPTION_24_7'] };
     });
   }
-
+  function isVideoMedia(itemOrUrl = '') {
+    if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
+      if (itemOrUrl.type === 'video') return true;
+      return isVideoMedia(itemOrUrl.url || '');
+    }
+    const url = String(itemOrUrl || '');
+    return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
+  }
   async function handleSubmitAcc(e) {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const cleanMedia = normalizeMediaList(accForm.media, accForm.title.trim()).map((m) => ({
-        ...(m._id ? { _id: m._id } : {}),
-        url: m.url,
-        caption: String(m.caption || accForm.title.trim() || '').trim(),
-        isCover: Boolean(m.isCover),
-        isVisible: m.isVisible !== false,
-      }));
+      const cleanMedia = normalizeMediaList(form.media, form.title.trim())
+        .filter((m) => typeof m.url === 'string' && !m.url.startsWith('blob:'))
+        .map((m) => ({
+          ...(m._id ? { _id: m._id } : {}),
+          url: m.url,
+          publicId: m.publicId || '',
+          type: m.type || (isVideoMedia(m) ? 'video' : 'image'),
+          caption: String(m.caption || form.title.trim() || '').trim(),
+          isCover: Boolean(m.isCover),
+          isVisible: m.isVisible !== false,
+        }));
 
       const payload = {
         title: accForm.title.trim(),
@@ -756,9 +790,8 @@ export default function HostAccommodationsPage() {
     <div className="space-y-6">
       {toast && (
         <div
-          className={`fixed right-4 top-20 z-50 rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl ${
-            toast.isError ? 'border-rose-500' : 'border-emerald-500'
-          }`}
+          className={`fixed right-4 top-20 z-50 rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl ${toast.isError ? 'border-rose-500' : 'border-emerald-500'
+            }`}
         >
           {toast.message}
         </div>
@@ -932,11 +965,10 @@ export default function HostAccommodationsPage() {
                     type="button"
                     key={opt.value}
                     onClick={() => toggleCheckIn(opt.value)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                      active
-                        ? 'border-teal-600 bg-teal-50 text-teal-700'
-                        : 'border-slate-200 bg-white text-slate-600'
-                    }`}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${active
+                      ? 'border-teal-600 bg-teal-50 text-teal-700'
+                      : 'border-slate-200 bg-white text-slate-600'
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -970,11 +1002,10 @@ export default function HostAccommodationsPage() {
                           : [...accForm.amenityIds, am._id],
                       })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                      checked
-                        ? 'border-teal-600 bg-teal-50 text-teal-700'
-                        : 'border-slate-200 bg-white text-slate-600'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${checked
+                      ? 'border-teal-600 bg-teal-50 text-teal-700'
+                      : 'border-slate-200 bg-white text-slate-600'
+                      }`}
                   >
                     <AmenityIcon name={am.icon} size={14} />
                     <span>{am.name}</span>
@@ -1038,16 +1069,38 @@ export default function HostAccommodationsPage() {
             return (
               <div
                 key={acc._id}
-                className={`overflow-hidden rounded-2xl border bg-white shadow-2xs ${
-                  isExpanded ? 'border-teal-500 ring-2 ring-teal-100' : 'border-slate-200'
-                }`}
+                className={`overflow-hidden rounded-2xl border bg-white shadow-2xs ${isExpanded ? 'border-teal-500 ring-2 ring-teal-100' : 'border-slate-200'
+                  }`}
               >
                 <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
-                  <img
-                    src={cover}
-                    alt={coverObj?.caption || acc.title}
-                    className="h-24 w-36 shrink-0 rounded-xl object-cover"
-                  />
+                  {(() => {
+                    const isCoverVideo = isVideoMedia(coverObj);
+                    if (isCoverVideo && coverObj?.url) {
+                      return (
+                        <div className="relative h-24 w-36 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+                          <video
+                            src={`${coverObj.url}#t=1`}
+                            poster={getVideoPosterUrl(coverObj.url) || undefined}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            Video bìa
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <img
+                        src={cover}
+                        alt={coverObj?.caption || acc.title}
+                        className="h-24 w-36 shrink-0 rounded-xl object-cover"
+                      />
+                    );
+                  })()}
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-lg font-extrabold text-slate-900">{acc.title}</h3>
@@ -1312,11 +1365,10 @@ export default function HostAccommodationsPage() {
                                       : [...rtForm.amenityIds, am._id],
                                   })
                                 }
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
-                                  checked
-                                    ? 'border-teal-600 bg-teal-50 text-teal-700'
-                                    : 'border-slate-200 bg-white text-slate-600'
-                                }`}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${checked
+                                  ? 'border-teal-600 bg-teal-50 text-teal-700'
+                                  : 'border-slate-200 bg-white text-slate-600'
+                                  }`}
                               >
                                 <Sparkles size={12} /> {am.name}
                               </button>
@@ -1589,8 +1641,7 @@ export default function HostAccommodationsPage() {
                                                     pkg.extraHourPrice || 0
                                                   )}/h`}
                                                 {pkg.bookingMode === 'OVERNIGHT' &&
-                                                  ` • ${pkg.overnightStartTime || '19:00'} → ${
-                                                    pkg.overnightEndTime || '12:00'
+                                                  ` • ${pkg.overnightStartTime || '19:00'} → ${pkg.overnightEndTime || '12:00'
                                                   }`}
                                               </div>
                                               <div className="mt-1.5 flex items-center justify-end gap-2 border-t border-slate-100 pt-1">

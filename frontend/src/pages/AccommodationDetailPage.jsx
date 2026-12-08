@@ -346,7 +346,14 @@ function buildRoomGroups(rooms = [], accPricing = {}) {
     };
   });
 }
-
+function isVideoMedia(itemOrUrl = '') {
+  if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
+    if (itemOrUrl.type === 'video') return true;
+    return isVideoMedia(itemOrUrl.url || '');
+  }
+  const url = String(itemOrUrl || '');
+  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
+}
 function normalizeAccommodation(raw) {
   const accPricing = raw.pricing || {};
   const roomGroups = buildRoomGroups(raw.rooms || [], accPricing);
@@ -367,16 +374,22 @@ function normalizeAccommodation(raw) {
         : 0);
 
   const firstRoom = (raw.rooms || [])[0];
+  const visibleMedia = Array.isArray(raw.media)
+    ? raw.media.filter((m) => m && m.url && m.isVisible !== false)
+    : [];
+
   const gallery =
-    Array.isArray(raw.media) && raw.media.length > 0
-      ? raw.media.map((m, idx) => ({
+    visibleMedia.length > 0
+      ? visibleMedia.map((m, idx) => ({
         label: m.caption || `${raw.title} (${idx + 1})`,
         url: m.url,
+        type: m.type || (isVideoMedia(m.url) ? 'video' : 'image'),
       }))
       : [
         {
           label: raw.title || 'Không gian lưu trú',
           url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+          type: 'image',
         },
       ];
 
@@ -1366,18 +1379,30 @@ export default function AccommodationDetailPage() {
               </button>
             )}
 
-            <img
-              src={currentPhoto.url || activeItem?.fallbackImage}
-              alt={currentPhoto.label || activeItem?.title}
-              onClick={(e) => {
-                e.stopPropagation();
-                setLightboxZoomed((z) => !z);
-              }}
-              className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${lightboxZoomed
-                ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
-                }`}
-            />
+            {isVideoMedia(currentPhoto) ? (
+              <video
+                key={`lightbox-${currentPhoto.url}`}
+                src={currentPhoto.url}
+                controls
+                autoPlay
+                playsInline
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[74vh] max-w-[92vw] rounded-xl bg-black shadow-2xl"
+              />
+            ) : (
+              <img
+                src={currentPhoto.url || activeItem?.fallbackImage}
+                alt={currentPhoto.label || activeItem?.title}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxZoomed((z) => !z);
+                }}
+                className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${lightboxZoomed
+                    ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
+                    : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
+                  }`}
+              />
+            )}
 
             {gallery.length > 1 && (
               <button
@@ -1477,11 +1502,23 @@ export default function AccommodationDetailPage() {
                     title="Bấm để xem ảnh phóng to"
                     className="group relative aspect-[16/9] cursor-zoom-in overflow-hidden rounded-2xl border border-slate-200 bg-slate-100"
                   >
-                    <img
-                      src={currentPhoto?.url || activeItem.fallbackImage}
-                      alt={currentPhoto?.label || activeItem.title}
-                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                    />
+                    {isVideoMedia(currentPhoto) ? (
+                      <video
+                        key={currentPhoto.url}
+                        src={currentPhoto.url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-full w-full bg-slate-950 object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={currentPhoto?.url || activeItem.fallbackImage}
+                        alt={currentPhoto?.label || activeItem.title}
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                      />
+                    )}
 
                     <button
                       type="button"
