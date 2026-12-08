@@ -2,9 +2,10 @@ import SearchFilterForm from '../../ui/SearchFilterForm';
 
 const AMENITIES = ['Điều hòa', 'Wifi', 'Bể bơi', 'Bãi đỗ xe', 'Ban công', 'Ăn sáng'];
 
-
 export default function HeroSearch({
   totalListings = 0,
+  keyword,
+  onKeywordChange,
   category,
   onCategoryChange,
   city,
@@ -68,20 +69,22 @@ export default function HeroSearch({
             ))}
           </div>
 
-            {/* form tìm kiếm */}
-            <SearchFilterForm
-                city={city}
-                onCityChange={onCityChange}
-                district={district}
-                onDistrictChange={onDistrictChange}
-                availableDistricts={availableDistricts}
-                priceRange={priceRange}
-                onPriceRangeChange={onPriceRangeChange}
-                selectedAmenities={selectedAmenities}
-                onToggleAmenity={onToggleAmenity}
-                onResetFilters={onResetFilters}
-                onSearchSubmit={onSearchSubmit}
-            />
+          {/* form tìm kiếm */}
+          <SearchFilterForm
+            keyword={keyword}
+            onKeywordChange={onKeywordChange}
+            city={city}
+            onCityChange={onCityChange}
+            district={district}
+            onDistrictChange={onDistrictChange}
+            availableDistricts={availableDistricts}
+            priceRange={priceRange}
+            onPriceRangeChange={onPriceRangeChange}
+            selectedAmenities={selectedAmenities}
+            onToggleAmenity={onToggleAmenity}
+            onResetFilters={onResetFilters}
+            onSearchSubmit={onSearchSubmit}
+          />
         </div>
       </div>
     </section>
