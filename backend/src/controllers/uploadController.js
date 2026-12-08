@@ -3,20 +3,25 @@ import os from 'os';
 import path from 'path';
 import { v2 as cloudinary } from 'cloudinary';
 
-const IS_VERCEL = Boolean(process.env.VERCEL);
-const ENABLE_LOCAL_NAS =
-  process.env.ENABLE_LOCAL_NAS_STAGING === 'true' || !IS_VERCEL;
-
-export const NAS_STAGING_DIR =
-  process.env.NAS_STAGING_DIR ||
-  (IS_VERCEL
-    ? path.join(os.tmpdir(), 'atb-land-nas-staging')
-    : path.resolve(process.cwd(), 'uploads', 'nas-staging'));
-
 function cleanEnv(val = '') {
   return String(val || '')
     .trim()
     .replace(/^["']+|["']+$/g, '');
+}
+
+function getNasStagingDir() {
+  const isVercel = Boolean(process.env.VERCEL);
+  if (process.env.NAS_STAGING_DIR) {
+    return process.env.NAS_STAGING_DIR;
+  }
+  return isVercel
+    ? path.join(os.tmpdir(), 'atb-land-nas-staging')
+    : path.resolve(process.cwd(), 'uploads', 'nas-staging');
+}
+
+function shouldEnableLocalNas() {
+  const isVercel = Boolean(process.env.VERCEL);
+  return process.env.ENABLE_LOCAL_NAS_STAGING === 'true' || !isVercel;
 }
 
 function configureCloudinary() {
@@ -79,8 +84,11 @@ export async function uploadMediaFiles(req, res) {
         .json({ success: false, message: 'Chưa chọn file ảnh hoặc video.' });
     }
 
-    if (ENABLE_LOCAL_NAS) {
-      await fs.mkdir(NAS_STAGING_DIR, { recursive: true }).catch(() => {});
+    const enableNas = shouldEnableLocalNas();
+    const nasDir = getNasStagingDir();
+
+    if (enableNas) {
+      await fs.mkdir(nasDir, { recursive: true }).catch(() => {});
     }
 
     const uploaded = [];
@@ -89,12 +97,12 @@ export async function uploadMediaFiles(req, res) {
       const mediaType = isVideo ? 'video' : 'image';
       let localNasPath = '';
 
-      if (ENABLE_LOCAL_NAS) {
+      if (enableNas) {
         const safeName = `${Date.now()}-${String(file.originalname || 'file').replace(
           /[^a-zA-Z0-9._-]/g,
           '_'
         )}`;
-        localNasPath = path.join(NAS_STAGING_DIR, mediaType, safeName);
+        localNasPath = path.join(nasDir, mediaType, safeName);
         await fs.mkdir(path.dirname(localNasPath), { recursive: true }).catch(() => {});
 
         if (file.buffer) {
