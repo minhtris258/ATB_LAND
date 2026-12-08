@@ -22,12 +22,7 @@ export default function HostRatingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Đánh giá &amp; Phản hồi của khách</h1>
-        <p className="text-sm text-slate-500">
-          Xem đánh giá từ khách hàng và gửi lời cảm ơn hoặc phản hồi trực tiếp
-        </p>
-      </div>
+      
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-400">

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Building2,
   Hotel,
@@ -17,6 +18,35 @@ import { api } from '../../api';
 import { formatVND } from '../../lib/utils';
 
 export default function DashboardPage() {
+  const [isImageBg, setIsImageBg] = useState(() => {
+    try {
+      const raw = localStorage.getItem('atb_land_site_bg_v1');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return parsed?.kind === 'image' && Boolean(parsed?.url);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const syncBgMode = (event) => {
+      if (event?.detail) {
+        setIsImageBg(event.detail.kind === 'image' && Boolean(event.detail.url));
+        return;
+      }
+      try {
+        const raw = localStorage.getItem('atb_land_site_bg_v1');
+        const parsed = raw ? JSON.parse(raw) : null;
+        setIsImageBg(parsed?.kind === 'image' && Boolean(parsed?.url));
+      } catch {
+        setIsImageBg(false);
+      }
+    };
+
+    window.addEventListener('atb-bg-change', syncBgMode);
+    return () => window.removeEventListener('atb-bg-change', syncBgMode);
+  }, []);
   const { data, loading, error } = useAsyncData(async () => {
     const [accRes, rentalRes, amenitiesRes, bookingsRes, ratingsRes] = await Promise.all([
       api.accommodations.getAll(),
@@ -163,8 +193,8 @@ export default function DashboardPage() {
         const avgConfiguredRate =
           h.profitRates.length > 0
             ? Number(
-                (h.profitRates.reduce((sum, r) => sum + r, 0) / h.profitRates.length).toFixed(1)
-              )
+              (h.profitRates.reduce((sum, r) => sum + r, 0) / h.profitRates.length).toFixed(1)
+            )
             : 0;
 
         const actualProfitPercent =
@@ -208,16 +238,14 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Tổng quan hệ thống ATB LAND</h1>
-        <p className="text-sm text-slate-500">
-          Báo cáo doanh thu, tỷ suất % lợi nhuận nền tảng, hiệu suất từng Host và tổng quỹ phòng toàn hệ thống
-        </p>
-      </div>
+
 
       {/* Hàng 1: Báo cáo Doanh thu & Lợi nhuận nền tảng */}
       <div>
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h2
+          className={`mb-3 text-xs font-bold uppercase tracking-wider ${isImageBg ? 'text-white drop-shadow-xs' : 'text-slate-500'
+            }`}
+        >
           Báo cáo Doanh thu &amp; Lợi nhuận nền tảng
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -250,7 +278,10 @@ export default function DashboardPage() {
 
       {/* Hàng 2: Thống kê Tổng số phòng, Khách sạn, Resort, Homestay & Phòng trọ */}
       <div>
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h2
+          className={`mb-3 text-xs font-bold uppercase tracking-wider ${isImageBg ? 'text-white drop-shadow-xs' : 'text-slate-500'
+            }`}
+        >
           Thống kê Quỹ phòng &amp; Loại hình cơ sở
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -347,11 +378,10 @@ export default function DashboardPage() {
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          host.businessType === 'ENTERPRISE'
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${host.businessType === 'ENTERPRISE'
                             ? 'bg-indigo-50 text-indigo-700'
                             : 'bg-slate-100 text-slate-700'
-                        }`}
+                          }`}
                       >
                         {host.businessType === 'ENTERPRISE' ? 'Doanh nghiệp' : 'Cá nhân'}
                       </span>

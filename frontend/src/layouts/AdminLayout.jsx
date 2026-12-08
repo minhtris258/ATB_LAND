@@ -7,6 +7,28 @@ import Sidebar, {
 import Header from '../components/layout/admin/Header';
 import { useSidebar } from '../hooks/useSidebar';
 
+const PAGE_TITLES = [
+  { path: '/admin', exact: true, title: 'Tổng quan hệ thống ATB LAND' },
+  { path: '/admin/users', title: 'Quản lý người dùng' },
+  { path: '/admin/accommodations', title: 'Quản lý Khách sạn, Resort & Homestay' },
+  { path: '/admin/rental-rooms', title: 'Quản lý Phòng trọ & Căn hộ' },
+  { path: '/admin/amenities', title: 'Quản lý Tiện ích & Dịch vụ' },
+  { path: '/admin/bookings', title: 'Quản lý Đặt phòng & Lịch hẹn' },
+  { path: '/admin/ratings', title: 'Đánh giá & Phản hồi' },
+  { path: '/admin/profit', title: 'Tỷ suất % Lợi nhuận' },
+];
+
+function resolvePageTitle(pathname = '') {
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const exactMatch = PAGE_TITLES.find((item) => item.exact && item.path === cleanPath);
+  if (exactMatch) return exactMatch.title;
+
+  const prefixMatch = PAGE_TITLES.find(
+    (item) => !item.exact && cleanPath.startsWith(item.path)
+  );
+  return prefixMatch ? prefixMatch.title : 'ATB LAND ADMIN';
+}
+
 export default function AdminLayout() {
   const { pathname, search } = useLocation();
   const [bgConfig, setBgConfig] = useState(() => readSavedSiteBackground());
@@ -43,6 +65,8 @@ export default function AdminLayout() {
     bgConfig?.kind === 'image' ||
     (bgConfig?.kind === 'color' && bgConfig?.id !== 'tone-slate');
 
+  const pageTitle = resolvePageTitle(pathname);
+
   return (
     <div
       className={`flex min-h-screen text-slate-900 ${
@@ -57,7 +81,7 @@ export default function AdminLayout() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onMobileMenuClick={toggleMobile} />
+        <Header onMobileMenuClick={toggleMobile} pageTitle={pageTitle} />
 
         <main className="flex-1 p-4 lg:p-8">
           <div className="mx-auto max-w-7xl">

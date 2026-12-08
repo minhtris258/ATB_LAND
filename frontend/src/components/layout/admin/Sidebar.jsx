@@ -97,27 +97,27 @@ export const PRESET_COLOR_TONES = [
 export const PRESET_BG_IMAGES = [
   {
     id: 'img-resort-pool',
-    name: 'Hồ bơi nghỉ dưỡng',
+    name: 'Dark City',
     subtitle: 'Ảnh resort ven biển',
-    url: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1600&q=75',
+    url: 'https://4kwallpapers.com/images/walls/thumbs_3t/16563.jpg',
   },
   {
     id: 'img-tropical-villa',
-    name: 'Biệt thự nhiệt đới',
-    subtitle: 'Không gian xanh mát',
-    url: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1600&q=75',
+    name: 'Cảnh Đêm',
+    subtitle: 'Thành Phố Về Đêm',
+    url: 'https://wallpaper.forfun.com/fetch/81/81ab6c0ae76e98a78188b344f98a20b5.jpeg',
   },
   {
     id: 'img-coastal-sunset',
     name: 'Hoàng hôn ven biển',
     subtitle: 'Tone chiều ấm áp',
-    url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1600&q=75',
+    url: 'https://wallpapershome.com/images/pages/pic_h/1128.jpg',
   },
   {
     id: 'img-mountain-mist',
-    name: 'Đồi núi sương sớm',
+    name: 'Đồi núi',
     subtitle: 'Yên bình, thư giãn',
-    url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1600&q=75',
+    url: 'https://images.pexels.com/photos/1525041/pexels-photo-1525041.jpeg?_gl=1*1n6rkv4*_ga*MTY0MDc5MTk3MC4xNzk2NzE4ODIy*_ga_8JE65Q40S6*czE3OTY3MTg4MjEkbzEkZzEkdDE3OTY3MTg4MjgkajUzJGwwJGgw',
   },
 ];
 
@@ -171,7 +171,7 @@ export function applySiteBackgroundToDom(bgConfig) {
     root.style.setProperty('--site-bg-mode', 'image');
     root.style.setProperty('--site-bg-image', `url("${bgConfig.url}")`);
     root.style.setProperty('--site-bg-color', '#f8fafc');
-    body.style.backgroundImage = `linear-gradient(rgba(248, 250, 252, 0.20), rgba(248, 250, 252, 0.20)), url("${bgConfig.url}")`;
+    body.style.backgroundImage = `linear-gradient(rgba(0, 0, 0, 0.20), rgba(0, 0, 0, 0.20)), url("${bgConfig.url}")`;
     body.style.backgroundSize = 'cover';
     body.style.backgroundPosition = 'center';
     body.style.backgroundAttachment = 'fixed';
@@ -210,6 +210,15 @@ export default function Sidebar({
   useEffect(() => {
     applySiteBackgroundToDom(selectedBg);
   }, []);
+
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileOpen]);
 
   function handleViewWebsite() {
     if (onCloseMobile) onCloseMobile();
@@ -250,6 +259,7 @@ export default function Sidebar({
     }
     applySiteBackgroundToDom(selectedBg);
     setIsBgModalOpen(false);
+    if (onCloseMobile) onCloseMobile();
   }
 
   function handleResetDefault() {
@@ -268,21 +278,22 @@ export default function Sidebar({
     }
     applySiteBackgroundToDom(defaultBg);
     setIsBgModalOpen(false);
+    if (onCloseMobile) onCloseMobile();
   }
 
   return (
     <>
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-20 bg-slate-900/50 lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-[1px] lg:hidden"
           onClick={onCloseMobile}
         />
       )}
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 flex h-screen flex-col border-r border-slate-200 bg-white transition-all duration-300 lg:sticky lg:top-0 lg:translate-x-0',
-          isMobileOpen ? 'translate-x-0' : '-translate-x-full',
+          'fixed inset-y-0 left-0 z-40 flex h-dvh max-w-[82vw] flex-col border-r border-slate-200 bg-white transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:max-w-none lg:translate-x-0',
+          isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
           isCollapsed ? 'lg:w-20' : 'w-64'
         )}
       >
@@ -310,14 +321,14 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
             aria-label="Đóng menu"
           >
             <X size={20} />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3">
+        <nav className="flex-1 space-y-1.5 overflow-y-auto overscroll-contain p-3">
           {MENU_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -329,10 +340,10 @@ export default function Sidebar({
                 title={isCollapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                    'flex items-center rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
                     isCollapsed ? 'justify-center' : 'gap-3',
                     isActive
-                      ? 'bg-blue-50 text-blue-600'
+                      ? 'bg-blue-50 font-semibold text-blue-600'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   )
                 }
@@ -344,14 +355,14 @@ export default function Sidebar({
           })}
         </nav>
 
-        <div className="shrink-0 space-y-1.5 border-t border-slate-200 p-3">
+        <div className="shrink-0 space-y-1.5 border-t border-slate-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className={cn('flex gap-1.5', isCollapsed ? 'flex-col' : 'items-center')}>
             <button
               type="button"
               onClick={handleViewWebsite}
               title={isCollapsed ? 'Xem trang web' : undefined}
               className={cn(
-                'flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900',
+                'flex items-center rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900',
                 isCollapsed ? 'w-full justify-center' : 'min-w-0 flex-1 justify-between'
               )}
             >
@@ -368,7 +379,7 @@ export default function Sidebar({
               title="Cài đặt hình nền trang web"
               aria-label="Cài đặt hình nền trang web"
               className={cn(
-                'flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700',
+                'flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700',
                 isCollapsed && 'w-full'
               )}
             >
@@ -382,7 +393,7 @@ export default function Sidebar({
             onClick={handleLogout}
             title={isCollapsed ? 'Đăng xuất' : undefined}
             className={cn(
-              'flex w-full items-center rounded-lg px-3 py-2.5 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50',
+              'flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-rose-600 transition-colors hover:bg-rose-50',
               isCollapsed ? 'justify-center' : 'gap-3'
             )}
           >
@@ -393,9 +404,9 @@ export default function Sidebar({
       </aside>
 
       {isBgModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/55 p-0 sm:items-center sm:p-4">
+          <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
                   Cài đặt hình nền trang web
@@ -407,32 +418,32 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => setIsBgModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 aria-label="Đóng cửa sổ cài đặt hình nền"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="flex gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-2.5">
+            <div className="flex shrink-0 gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-2.5 sm:px-5">
               <button
                 type="button"
                 onClick={() => setActiveTab('color')}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+                  'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-initial sm:justify-start sm:px-3.5 sm:py-1.5',
                   activeTab === 'color'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'bg-white text-slate-600 hover:bg-slate-100'
                 )}
               >
                 <Palette size={14} />
-                <span>Tone màu loang có sẵn</span>
+                <span>Tone màu loang</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('image')}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+                  'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-initial sm:justify-start sm:px-3.5 sm:py-1.5',
                   activeTab === 'image'
                     ? 'bg-blue-600 text-white shadow-2xs'
                     : 'bg-white text-slate-600 hover:bg-slate-100'
@@ -443,9 +454,9 @@ export default function Sidebar({
               </button>
             </div>
 
-            <div className="max-h-[65vh] overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
               {activeTab === 'color' ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                   {PRESET_COLOR_TONES.map((tone) => {
                     const isPicked =
                       selectedBg.kind === 'color' && selectedBg.id === tone.id;
@@ -480,7 +491,7 @@ export default function Sidebar({
                           </div>
                         </div>
                         {isPicked && (
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
                             <Check size={14} />
                           </span>
                         )}
@@ -489,7 +500,7 @@ export default function Sidebar({
                   })}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
                   {PRESET_BG_IMAGES.map((img) => {
                     const isPicked =
                       selectedBg.kind === 'image' && selectedBg.id === img.id;
@@ -528,7 +539,7 @@ export default function Sidebar({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5">
               <button
                 type="button"
                 onClick={handleResetDefault}

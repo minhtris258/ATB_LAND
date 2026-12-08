@@ -137,7 +137,9 @@ export default function UsersPage() {
       total: list.length,
       admins: list.filter((u) => String(u.role || '').toUpperCase() === 'ADMIN').length,
       hosts: list.filter((u) => String(u.role || '').toUpperCase() === 'HOST').length,
-      guests: list.filter((u) => ['GUEST', 'USER'].includes(String(u.role || '').toUpperCase())).length,
+      guests: list.filter((u) =>
+        ['GUEST', 'USER'].includes(String(u.role || '').toUpperCase())
+      ).length,
     };
   }, [data]);
 
@@ -531,14 +533,13 @@ export default function UsersPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-xl font-bold text-slate-900">Quản lý Người dùng &amp; Phân quyền</h3>
-          <p className="text-sm text-slate-500">
-            Quản lý tài khoản Khách hàng, Chủ cơ sở (Host) và Quản trị viên hệ thống ATB LAND
-          </p>
-        </div>
-        <Button type="button" onClick={() => setShowCreate((v) => !v)}>
+      {/* Nút Thêm tài khoản nằm bên phải */}
+      <div className="flex items-center justify-end">
+        <Button
+          type="button"
+          onClick={() => setShowCreate((v) => !v)}
+          className="w-full justify-center sm:w-auto"
+        >
           <Plus size={16} /> Thêm tài khoản
         </Button>
       </div>
@@ -642,8 +643,9 @@ export default function UsersPage() {
         </form>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="relative min-w-[240px] flex-1">
+      {/* Tìm kiếm & bộ lọc tối ưu cho mobile */}
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:p-4 md:flex-row md:items-center md:justify-between">
+        <div className="relative w-full md:flex-1">
           <Search
             size={16}
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -651,16 +653,16 @@ export default function UsersPage() {
           <input
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm theo họ tên, email, SĐT hoặc tên đơn vị Host..."
+            placeholder="Tìm họ tên, email, SĐT hoặc đơn vị Host..."
             className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3.5 text-sm outline-none focus:border-blue-600"
           />
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center md:shrink-0">
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-blue-600 sm:w-auto sm:text-sm"
           >
             <option value="ALL">Tất cả vai trò</option>
             <option value="ADMIN">ADMIN</option>
@@ -671,11 +673,11 @@ export default function UsersPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-blue-600 sm:w-auto sm:text-sm"
           >
             <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Hoạt động (ACTIVE)</option>
-            <option value="INACTIVE">Ngưng hoạt động (INACTIVE)</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="INACTIVE">Ngưng hoạt động</option>
           </select>
         </div>
       </div>

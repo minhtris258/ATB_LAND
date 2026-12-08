@@ -1012,14 +1012,7 @@ export default function HostAccommodationsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Khách sạn, Resort &amp; Homestay của tôi
-          </h1>
-          <p className="text-sm text-slate-500">
-            Đăng cơ sở kèm hạng phòng &amp; phòng ngay trong 1 bước, cấu hình khung qua đêm (19:00 → 12:00), caption &amp; giá
-          </p>
-        </div>
+        
         <Button onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}>
           <Plus size={16} /> Thêm cơ sở
         </Button>

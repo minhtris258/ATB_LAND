@@ -38,12 +38,7 @@ export default function HostProfitSummaryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Đối soát % Lợi nhuận Nền tảng</h1>
-        <p className="text-sm text-slate-500">
-          Mức tỷ suất % lợi nhuận do Ban quản trị ATB LAND cấu hình — Host xem đối soát, không tự điều chỉnh %
-        </p>
-      </div>
+      
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -688,22 +688,7 @@ export default function HostRentalRoomsPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Phòng trọ &amp; Căn hộ của tôi
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Đăng tin mới, chỉnh sửa thông tin phòng, caption &amp; chọn hiển thị, và cập nhật số phòng trống
-          </p>
-        </div>
-
-        <Button onClick={() => (showForm && !editingId ? closeForm() : openCreateForm())}>
-          <Plus size={16} /> Đăng phòng trọ
-        </Button>
-      </div>
-
+  
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         {filterTabs.map((tab) => {
@@ -734,6 +719,9 @@ export default function HostRentalRoomsPage() {
             </button>
           );
         })}
+          <Button onClick={() => (showForm && !editingId ? closeForm() : openCreateForm())}>
+          <Plus size={16} /> Đăng phòng trọ
+        </Button>
       </div>
 
       {showForm && (

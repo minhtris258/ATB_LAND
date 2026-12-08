@@ -1074,28 +1074,23 @@ export default function AccommodationsPage() {
       )}
 
       {/* Header & Thanh tìm kiếm / lọc */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">
-            Quản lý Khách sạn, Resort &amp; Homestay
-          </h1>
-          <p className="text-sm text-slate-500">
-            Tạo cơ sở kèm hạng phòng &amp; phòng ngay trong 1 bước, cấu hình khung qua đêm (19:00 → 12:00), caption &amp; loại hình giá
-          </p>
-        </div>
+      
+       
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm tên cơ sở, phường/xã, thành phố..."
-            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600"
-          />
+       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+        <input
+          type="text"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          placeholder="Tìm tên cơ sở, phường/xã, thành phố..."
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-teal-600 sm:w-64"
+        />
+
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-teal-600"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-teal-600 sm:w-auto sm:text-sm"
           >
             <option value="ALL">Tất cả loại hình</option>
             <option value="HOTEL">Khách sạn (HOTEL)</option>
@@ -1103,23 +1098,27 @@ export default function AccommodationsPage() {
             <option value="HOMESTAY">Homestay (HOMESTAY)</option>
             <option value="VILLA">Villa (VILLA)</option>
           </select>
+
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-teal-600"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium outline-none focus:border-teal-600 sm:w-auto sm:text-sm"
           >
-            <option value="ALL">Tất cả trạng thái người xem</option>
-            <option value="ACTIVE">Đang hiện với người xem</option>
-            <option value="PENDING">Chờ duyệt hiển thị</option>
-            <option value="INACTIVE">Đang ẩn với người xem</option>
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang hiện</option>
+            <option value="PENDING">Chờ duyệt</option>
+            <option value="INACTIVE">Đang ẩn</option>
           </select>
-          <Button
-            onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}
-          >
-            <Plus size={16} /> Thêm cơ sở
-          </Button>
         </div>
+
+        <Button
+          onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}
+          className="w-full justify-center sm:w-auto"
+        >
+          <Plus size={16} /> Thêm cơ sở
+        </Button>
       </div>
+      
 
       {/* Form thêm / sửa cơ sở lưu trú (Gộp chung Hạng phòng & Phòng khi tạo mới) */}
       {showAccForm && (

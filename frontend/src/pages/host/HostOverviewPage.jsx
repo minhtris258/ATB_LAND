@@ -112,12 +112,7 @@ export default function HostOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Tổng quan Kênh Chủ cơ sở</h1>
-        <p className="text-sm text-slate-500">
-          Doanh thu thực nhận, hoa hồng nền tảng áp dụng và quỹ phòng của {user?.fullName || 'bạn'}
-        </p>
-      </div>
+     
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

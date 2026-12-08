@@ -221,20 +221,10 @@ export default function ProfitManagementPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">
-          Cấu hình Tỷ suất % Lợi nhuận Nền tảng
-        </h1>
-        <p className="text-sm text-slate-500">
-          Cài % mặc định 1 lần cho tài khoản &amp; cơ sở mới • Hỗ trợ chỉnh hàng loạt, theo từng cơ sở hoặc từng gói giá
-        </p>
-      </div>
-
       {/* Khối 0: Cấu hình % lợi nhuận mặc định toàn hệ thống (áp dụng tự động cho TK & cơ sở tạo mới) */}
       <form
         onSubmit={handleSaveGlobalDefault}
-        className="space-y-4 rounded-2xl border-2 border-teal-600/30 bg-teal-50/40 p-5 shadow-xs"
+        className="space-y-4 rounded-2xl border-2 border-teal-600/30 bg-white p-5 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

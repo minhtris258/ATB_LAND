@@ -94,12 +94,6 @@ export default function AmenitiesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Quản lý Tiện ích &amp; Dịch vụ</h1>
-        <p className="text-sm text-slate-500">
-          Chọn icon Lucide trực quan để lưu sẵn — khi Host đăng phòng chỉ cần tích chọn tiện ích là tự hiển thị icon
-        </p>
-      </div>
 
       <form
         onSubmit={handleAdd}

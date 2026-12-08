@@ -373,29 +373,8 @@ export default function HostBookingsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Đơn đặt phòng &amp; Lịch hẹn của tôi</h1>
-          <p className="text-sm text-slate-500">
-            Tiếp nhận, cập nhật trạng thái, chỉnh sửa &amp; hủy đơn lưu trú hoặc lịch xem phòng trọ
-          </p>
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmittedPhone(phone.trim());
-          }}
-          className="flex gap-2"
-        >
-          <input
-            placeholder="Tra cứu theo SĐT..."
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          />
-          <Button type="submit">
-            <Search size={16} /> Tìm
-          </Button>
-        </form>
+        
+        
       </div>
 
       {/* Bộ lọc trạng thái */}
@@ -430,6 +409,23 @@ export default function HostBookingsPage() {
             </button>
           );
         })}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSubmittedPhone(phone.trim());
+          }}
+          className="flex gap-2"
+        >
+          <input
+            placeholder="Tra cứu theo SĐT..."
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          />
+          <Button type="submit">
+            <Search size={16} /> Tìm
+          </Button>
+        </form>
       </div>
 
       {feedback.text && (

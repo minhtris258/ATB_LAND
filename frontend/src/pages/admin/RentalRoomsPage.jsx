@@ -80,6 +80,7 @@ const INITIAL_FORM = {
   amenityIds: [],
   media: [],
 };
+
 function getVideoPosterUrl(url = '') {
   const clean = String(url || '').trim();
   if (!clean) return '';
@@ -93,6 +94,7 @@ function getVideoPosterUrl(url = '') {
   }
   return '';
 }
+
 function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
   if (!Array.isArray(rawMedia)) return [];
   const normalized = rawMedia
@@ -122,6 +124,7 @@ function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
   }
   return normalized;
 }
+
 function isVideoMedia(itemOrUrl = '') {
   if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
     if (itemOrUrl.type === 'video') return true;
@@ -130,6 +133,7 @@ function isVideoMedia(itemOrUrl = '') {
   const url = String(itemOrUrl || '');
   return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
 }
+
 function MediaCaptionVisibilityEditor({
   mediaList = [],
   onChange,
@@ -707,50 +711,45 @@ export default function RentalRoomsPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Quản lý Phòng trọ &amp; Căn hộ
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Duyệt tin phòng trọ do Host đăng, chỉnh sửa thông tin, caption &amp; chọn ảnh hiển thị, giá điện nước &amp; tiện ích
-          </p>
-        </div>
-
-        <Button onClick={() => (showForm && !editingId ? closeForm() : openCreateForm())}>
-          <Plus size={16} /> Đăng phòng trọ
-        </Button>
-      </div>
-
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        {filterTabs.map((tab) => {
-          const active = statusFilter === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setStatusFilter(tab.key)}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${active
-                ? 'bg-teal-700 text-white shadow-xs'
-                : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
-                }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${active
-                  ? 'bg-white/20 text-white'
-                  : tab.highlight
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-slate-100 text-slate-600'
+      {/* Filter Tabs bên trái & nút Đăng phòng trọ tách riêng bên phải */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {filterTabs.map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${active
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50'
                   }`}
               >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${active
+                    ? 'bg-white/20 text-white'
+                    : tab.highlight
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600'
+                    }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex justify-end sm:shrink-0">
+          <Button
+            onClick={() => (showForm && !editingId ? closeForm() : openCreateForm())}
+            className="w-full justify-center sm:w-auto"
+          >
+            <Plus size={16} /> Đăng phòng trọ
+          </Button>
+        </div>
       </div>
 
       {showForm && (
