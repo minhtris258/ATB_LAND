@@ -3,7 +3,7 @@ import multer from 'multer';
 import { uploadMediaFiles } from '../controllers/uploadController.js';
 
 const router = express.Router();
-const maxMb = Number(process.env.MAX_UPLOAD_MB || 100);
+const maxMb = Number(process.env.MAX_UPLOAD_MB || 500);
 
 const upload = multer({
   storage: multer.memoryStorage(),

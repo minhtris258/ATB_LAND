@@ -1,18 +1,36 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import Sidebar from '../components/layout/host/Sidebar';
+import Sidebar, {
+  applySiteBackgroundToDom,
+  readSavedSiteBackground,
+} from '../components/layout/host/Sidebar';
 import Header from '../components/layout/host/Header';
 import { useSidebar } from '../hooks/useSidebar';
 
 export default function HostLayout() {
   const { pathname, search } = useLocation();
+  const [bgConfig, setBgConfig] = useState(() => readSavedSiteBackground());
 
-useEffect(() => {
-  if ('scrollRestoration' in window.history) {
-    window.history.scrollRestoration = 'manual';
-  }
-  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-}, [pathname, search]);
+  useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname, search]);
+
+  useEffect(() => {
+    applySiteBackgroundToDom(bgConfig);
+    const onBgChange = (event) => {
+      if (event?.detail) {
+        setBgConfig(event.detail);
+      } else {
+        setBgConfig(readSavedSiteBackground());
+      }
+    };
+    window.addEventListener('atb-bg-change', onBgChange);
+    return () => window.removeEventListener('atb-bg-change', onBgChange);
+  }, []);
+
   const {
     isMobileOpen,
     toggleMobile,
@@ -21,8 +39,14 @@ useEffect(() => {
     toggleCollapse,
   } = useSidebar();
 
+  const useCustomBg = bgConfig?.kind === 'image' || bgConfig?.kind === 'color';
+
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+    <div
+      className={`flex min-h-screen text-slate-900 ${
+        useCustomBg ? 'bg-transparent' : 'bg-slate-50'
+      }`}
+    >
       <Sidebar
         isMobileOpen={isMobileOpen}
         onCloseMobile={closeMobile}
