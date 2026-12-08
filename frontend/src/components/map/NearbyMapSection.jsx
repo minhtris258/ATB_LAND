@@ -450,7 +450,7 @@ export default function NearbyMapSection() {
 
                           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
                             <div>
-                              <span className="text-sm font-extrabold text-teal-700">
+                              <span className="text-sm font-extrabold text-red-700">
                                 {formatVND(place.price)}
                               </span>
                               <span className="text-[11px] text-slate-400">/{place.priceLabel}</span>
@@ -579,7 +579,7 @@ export default function NearbyMapSection() {
 
                         <div className="mt-2 flex items-baseline justify-between">
                           <div>
-                            <span className="text-sm font-extrabold text-teal-700">
+                            <span className="text-sm font-extrabold text-red-700">
                               {formatVND(place.price)}
                             </span>
                             <span className="text-[11px] text-slate-400">/{place.priceLabel}</span>

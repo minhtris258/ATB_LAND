@@ -204,15 +204,15 @@ function normalizeAccommodation(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
+          url: m.url,
+          caption: m.caption || item.title,
+        }))
         : [
-            {
-              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+          {
+            url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
+            caption: item.title,
+          },
+        ],
     description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
   };
 }
@@ -250,15 +250,15 @@ function normalizeRentalRoom(item) {
     images:
       Array.isArray(item.media) && item.media.length > 0
         ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
+          url: m.url,
+          caption: m.caption || item.title,
+        }))
         : [
-            {
-              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+          {
+            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+            caption: item.title,
+          },
+        ],
     description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
 }
@@ -295,7 +295,7 @@ export default function Home() {
   const [showAllStays, setShowAllStays] = useState(false);
   const [showAllRooms, setShowAllRooms] = useState(false);
   const [viewportTier, setViewportTier] = useState(getViewportTier);
-
+  const [keyword, setKeyword] = useState('');
   const showToast = (message) => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message }]);
@@ -422,10 +422,10 @@ export default function Home() {
       city === 'ALL'
         ? rawList
         : rawList.filter((loc) =>
-            [loc.Name, loc.FullName]
-              .filter(Boolean)
-              .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
-          );
+          [loc.Name, loc.FullName]
+            .filter(Boolean)
+            .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
+        );
 
     const fromLocales = matchedLocales.flatMap((loc) => {
       const subItems = Array.isArray(loc.Districts)
@@ -506,6 +506,7 @@ export default function Home() {
   };
 
   const resetAllFilters = () => {
+    setKeyword('');
     setCategory('ALL');
     setCheckInFilter('ALL');
     setCity('ALL');
@@ -524,6 +525,7 @@ export default function Home() {
   };
 
   const filteredListings = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
     const list = listings.filter((item) => {
       if (category !== 'ALL' && item.category !== category) return false;
       if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
@@ -542,6 +544,21 @@ export default function Home() {
       ) {
         return false;
       }
+
+      if (q) {
+        const matched = [
+          item.title,
+          item.address,
+          item.city,
+          item.district,
+          item.id,
+          item.description,
+        ]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(q));
+        if (!matched) return false;
+      }
+
       return true;
     });
 
@@ -558,6 +575,7 @@ export default function Home() {
     onlySaved,
     savedIds,
     selectedAmenities,
+    keyword,
     sortBy,
   ]);
 
@@ -704,7 +722,7 @@ export default function Home() {
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 sm:px-4 sm:py-3">
-          <span className="truncate text-xs font-extrabold text-teal-700 sm:text-sm">
+          <span className="truncate text-xs font-extrabold text-red-700 sm:text-sm">
             {item.priceLabel}
           </span>
 
@@ -735,6 +753,8 @@ export default function Home() {
 
       <HeroSearch
         totalListings={listings.length}
+        keyword={keyword}
+        onKeywordChange={setKeyword}
         category={category}
         onCategoryChange={setCategory}
         city={city}
@@ -749,7 +769,6 @@ export default function Home() {
         onResetFilters={resetAllFilters}
         onSearchSubmit={handleSearchSubmit}
       />
-
       {/* 3. THÀNH PHỐ NỔI BẬT */}
       <section
         id="thanh-pho-noi-bat"
@@ -875,11 +894,10 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
-                onlySaved
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${onlySaved
                   ? 'border-rose-300 bg-rose-50 text-rose-600'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-200 hover:bg-rose-50'
-              }`}
+                }`}
             >
               <svg className="h-4 w-4 shrink-0 fill-current text-rose-500" viewBox="0 0 24 24">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
