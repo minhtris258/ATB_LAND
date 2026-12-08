@@ -3,6 +3,13 @@ import os from 'os';
 import path from 'path';
 import { v2 as cloudinary } from 'cloudinary';
 
+console.log('[UPLOAD_DEBUG]', {
+  hasVer: Boolean(process.env.VERCEL),
+  cloudName: JSON.stringify(process.env.CLOUDINARY_CLOUD_NAME),
+  apiKeyLen: (process.env.CLOUDINARY_API_KEY || '').trim().length,
+  apiSecretLen: (process.env.CLOUDINARY_API_SECRET || '').trim().length,
+  cloudinaryKeys: Object.keys(process.env).filter((k) => k.includes('CLOUD')),
+});
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const ENABLE_LOCAL_NAS =
   process.env.ENABLE_LOCAL_NAS_STAGING === 'true' || !IS_VERCEL;
