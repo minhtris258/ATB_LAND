@@ -78,23 +78,64 @@ const INITIAL_FORM = {
   media: [],
 };
 
+function isVideoMedia(itemOrUrl = '') {
+  if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
+    if (itemOrUrl.type === 'video' || itemOrUrl.resource_type === 'video') return true;
+    return isVideoMedia(itemOrUrl.url || itemOrUrl.secure_url || '');
+  }
+  const url = String(itemOrUrl || '');
+  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
+}
+
+function getMediaUrl(rawMedia) {
+  if (!rawMedia) return '';
+  if (typeof rawMedia === 'string') return rawMedia.trim();
+  return String(rawMedia.url || rawMedia.secure_url || rawMedia.path || '').trim();
+}
+
+function getVideoPosterUrl(url = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (clean.includes('/video/upload/')) {
+    const [base, query] = clean.split('?');
+    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
+    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
+      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
+      : `${withFrame}.jpg`;
+    return query ? `${asJpg}?${query}` : asJpg;
+  }
+  return '';
+}
+
 function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
   if (!Array.isArray(rawMedia)) return [];
   const normalized = rawMedia
     .map((m) => {
-      if (!m) return null;
+      const url = getMediaUrl(m);
+      if (!url) return null;
+      const type =
+        typeof m === 'object' && m !== null
+          ? m.type || (isVideoMedia(url) ? 'video' : 'image')
+          : isVideoMedia(url)
+            ? 'video'
+            : 'image';
+
       if (typeof m === 'string') {
         return {
-          url: m,
+          url,
+          publicId: '',
+          type,
           caption: fallbackTitle,
           isCover: false,
           isVisible: true,
         };
       }
-      if (!m.url) return null;
+
       return {
         ...m,
-        url: m.url,
+        url,
+        publicId: m.publicId || '',
+        type,
         caption: typeof m.caption === 'string' ? m.caption : '',
         isCover: Boolean(m.isCover),
         isVisible: m.isVisible === false ? false : true,
@@ -111,14 +152,14 @@ function normalizeMediaList(rawMedia = [], fallbackTitle = '') {
 function MediaCaptionVisibilityEditor({
   mediaList = [],
   onChange,
-  label = 'Caption & chọn ảnh hiển thị',
+  label = 'Caption & chọn hiển thị cho phòng trọ',
 }) {
   const items = normalizeMediaList(mediaList);
 
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-400">
-        Tải hoặc thêm ảnh ở khung phía trên để nhập <b>caption</b> và chọn ảnh nào được hiển thị.
+        Tải hoặc thêm ảnh / video ở khung phía trên để nhập <b>caption</b> và chọn mục hiển thị.
       </div>
     );
   }
@@ -148,7 +189,7 @@ function MediaCaptionVisibilityEditor({
     onChange(next);
   }
 
-  function setCoverPhoto(index) {
+  function setCoverMedia(index) {
     const next = items.map((item, idx) => ({
       ...item,
       isVisible: idx === index ? true : item.isVisible,
@@ -174,7 +215,7 @@ function MediaCaptionVisibilityEditor({
         <div>
           <div className="text-xs font-extrabold text-slate-800">{label}</div>
           <div className="text-[11px] text-slate-500">
-            Đang chọn hiển thị <b>{visibleCount}/{items.length}</b> ảnh • Nhập chú thích cho từng ảnh
+            Đang chọn hiển thị <b>{visibleCount}/{items.length}</b> mục • Nhập chú thích cho từng ảnh / video
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -198,6 +239,9 @@ function MediaCaptionVisibilityEditor({
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {items.map((item, idx) => {
           const isShown = item.isVisible !== false;
+          const isVideo = isVideoMedia(item);
+          const poster = isVideo ? getVideoPosterUrl(item.url) : '';
+
           return (
             <div
               key={`${item.url}-${item._id || idx}`}
@@ -207,11 +251,22 @@ function MediaCaptionVisibilityEditor({
                   : 'border-slate-200/80 bg-slate-100/70 opacity-70'
               }`}
             >
-              <img
-                src={item.url}
-                alt={item.caption || `Ảnh ${idx + 1}`}
-                className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
-              />
+              {isVideo ? (
+                <video
+                  src={`${item.url}#t=1`}
+                  poster={poster || undefined}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-950 object-cover"
+                />
+              ) : (
+                <img
+                  src={item.url}
+                  alt={item.caption || `Media ${idx + 1}`}
+                  className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover"
+                />
+              )}
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-1.5">
@@ -222,13 +277,13 @@ function MediaCaptionVisibilityEditor({
                       onChange={() => toggleVisible(idx)}
                       className="h-3.5 w-3.5 rounded accent-teal-700"
                     />
-                    <span>Hiển thị ảnh</span>
+                    <span>Hiển thị {isVideo ? 'video' : 'ảnh'}</span>
                   </label>
 
                   <button
                     type="button"
-                    onClick={() => setCoverPhoto(idx)}
-                    title="Đặt làm ảnh bìa"
+                    onClick={() => setCoverMedia(idx)}
+                    title={isVideo ? 'Đặt video làm bìa' : 'Đặt làm ảnh bìa'}
                     className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
                       item.isCover
                         ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
@@ -377,13 +432,17 @@ export default function HostRentalRoomsPage() {
       const totalRooms = Math.max(1, Number(form.totalRooms || 1));
       const availableRooms = Math.min(totalRooms, Math.max(0, Number(form.availableRooms ?? 0)));
 
-      const cleanMedia = normalizeMediaList(form.media, form.title.trim()).map((m) => ({
-        ...(m._id ? { _id: m._id } : {}),
-        url: m.url,
-        caption: String(m.caption || form.title.trim() || '').trim(),
-        isCover: Boolean(m.isCover),
-        isVisible: m.isVisible !== false,
-      }));
+      const cleanMedia = normalizeMediaList(form.media, form.title.trim())
+        .filter((m) => typeof m.url === 'string' && !m.url.startsWith('blob:'))
+        .map((m) => ({
+          ...(m._id ? { _id: m._id } : {}),
+          url: m.url,
+          publicId: m.publicId || '',
+          type: m.type || (isVideoMedia(m) ? 'video' : 'image'),
+          caption: String(m.caption || form.title.trim() || '').trim(),
+          isCover: Boolean(m.isCover),
+          isVisible: m.isVisible !== false,
+        }));
 
       const payload = {
         title: form.title.trim(),
@@ -433,31 +492,66 @@ export default function HostRentalRoomsPage() {
     {
       header: 'Phòng trọ / Căn hộ',
       render: (row) => {
-        const visibleCount = (row.media || []).filter((m) => m.isVisible !== false).length;
-        const totalCount = (row.media || []).length;
+        const mediaArr = Array.isArray(row.media) ? row.media : [];
+        const visibleMedia = mediaArr.filter((m) => m.isVisible !== false);
+        const coverObj =
+          visibleMedia.find((m) => m.isCover) ||
+          visibleMedia[0] ||
+          mediaArr.find((m) => m.isCover) ||
+          mediaArr[0];
+        const coverUrl = getMediaUrl(coverObj);
+        const isCoverVideo = isVideoMedia(coverObj);
         const catLabel = CATEGORY_LABEL_MAP[row.category] || row.category;
 
         return (
-          <div className="min-w-[220px] max-w-[320px] space-y-1.5">
-            <div className="line-clamp-2 font-bold leading-snug text-slate-900">
-              {row.title}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
-                <Home size={11} className="text-slate-500" />
-                {catLabel}
-              </span>
-              {row.specs?.area && (
-                <span className="rounded-md bg-slate-50 px-2 py-0.5 font-medium text-slate-600 ring-1 ring-inset ring-slate-200/70">
-                  {row.specs.area} m²
+          <div className="flex min-w-[260px] max-w-[350px] items-start gap-3">
+            {coverUrl && (
+              <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-950">
+                {isCoverVideo ? (
+                  <video
+                    src={`${coverUrl}#t=1`}
+                    poster={getVideoPosterUrl(coverUrl) || undefined}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={coverUrl}
+                    alt={coverObj?.caption || row.title}
+                    className="h-full w-full object-cover"
+                  />
+                )}
+                {isCoverVideo && (
+                  <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-slate-950/80 px-1 py-0.5 text-[9px] font-bold text-white">
+                    Video bìa
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="line-clamp-2 font-bold leading-snug text-slate-900">
+                {row.title}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                  <Home size={11} className="text-slate-500" />
+                  {catLabel}
                 </span>
-              )}
-              {totalCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 font-semibold text-teal-700">
-                  <Eye size={11} />
-                  {visibleCount}/{totalCount} ảnh
-                </span>
-              )}
+                {row.specs?.area && (
+                  <span className="rounded-md bg-slate-50 px-2 py-0.5 font-medium text-slate-600 ring-1 ring-inset ring-slate-200/70">
+                    {row.specs.area} m²
+                  </span>
+                )}
+                {mediaArr.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 font-semibold text-teal-700">
+                    <Eye size={11} />
+                    {visibleMedia.length}/{mediaArr.length} media
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         );
@@ -601,7 +695,7 @@ export default function HostRentalRoomsPage() {
             Phòng trọ &amp; Căn hộ của tôi
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Đăng tin mới, chỉnh sửa thông tin phòng, caption &amp; chọn ảnh hiển thị, và cập nhật số phòng trống
+            Đăng tin mới, chỉnh sửa thông tin phòng, caption &amp; chọn hiển thị, và cập nhật số phòng trống
           </p>
         </div>
 
@@ -654,7 +748,7 @@ export default function HostRentalRoomsPage() {
                 {editingId ? 'Chỉnh sửa bài đăng phòng trọ / căn hộ' : 'Đăng tin phòng trọ / căn hộ mới'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Điền đầy đủ giá thuê, đơn giá điện nước, quy mô số phòng, caption &amp; chọn ảnh hiển thị.
+                Điền đầy đủ giá thuê, đơn giá điện nước, quy mô số phòng, caption &amp; chọn hiển thị.
               </p>
             </div>
             <button
@@ -918,7 +1012,7 @@ export default function HostRentalRoomsPage() {
 
           <MediaCaptionVisibilityEditor
             mediaList={form.media}
-            label="Caption & chọn ảnh hiển thị cho phòng trọ"
+            label="Caption & chọn hiển thị cho phòng trọ"
             onChange={(nextMedia) => setForm((prev) => ({ ...prev, media: nextMedia }))}
           />
 

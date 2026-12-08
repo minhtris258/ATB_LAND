@@ -47,7 +47,29 @@ const TYPE_LABELS = {
   WHOLE_HOUSE: 'Nhà nguyên căn',
   SLEEPBOX: 'Sleepbox',
 };
+function isVideoUrl(url = '', type = '') {
+  if (type === 'video') return true;
+  const clean = String(url || '');
+  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(clean) || clean.includes('/video/upload/');
+}
 
+function getMediaPosterUrl(url = '', type = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (!isVideoUrl(clean, type)) return clean;
+
+  // Nếu là video trên Cloudinary: chuyển /video/upload/ thành ảnh .jpg ở giây thứ 1
+  if (clean.includes('/video/upload/')) {
+    const [base, query] = clean.split('?');
+    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
+    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
+      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
+      : `${withFrame}.jpg`;
+    return query ? `${asJpg}?${query}` : asJpg;
+  }
+
+  return '';
+}
 function normalizeRoomTypeParam(rawType) {
   const upper = String(rawType || 'ALL').trim().toUpperCase();
   if (upper === 'BOARDING_ROOM') return 'BOARDING';
@@ -90,18 +112,16 @@ function normalizeRentalRoom(item) {
     utilitiesInfo: `${elec} • ${water} • Không thu cọc online`,
     area: Number(item.specs?.area ?? item.area ?? 25),
     amenities: amenityNames,
-    images:
-      Array.isArray(item.media) && item.media.length > 0
-        ? item.media.map((m) => ({
+    images: Array.isArray(item.media)
+      ? item.media
+        .filter((m) => m?.url && m.isVisible !== false)
+        .map((m) => ({
           url: m.url,
-          caption: m.caption || item.title,
+          type: m.type || (isVideoUrl(m.url) ? 'video' : 'image'),
+          posterUrl: getMediaPosterUrl(m.url, m.type),
+          caption: m.caption || item.title || 'Cơ sở lưu trú',
         }))
-        : [
-          {
-            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-            caption: item.title || 'Phòng trọ & Căn hộ',
-          },
-        ],
+      : [],
     description:
       item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
@@ -517,7 +537,8 @@ export default function RoomsPage() {
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {paginatedRooms.map((item) => {
                 const isSaved = savedIds.includes(item.id);
-                const cover = item.images?.[0]?.url;
+                const firstMedia = item.images?.[0];
+                const cover = firstMedia?.url;
                 return (
                   <article
                     key={item.id}
@@ -526,12 +547,37 @@ export default function RoomsPage() {
                   >
                     <div>
                       <div className="relative h-44 overflow-hidden bg-slate-100">
-                        <img
-                          src={cover}
-                          alt={item.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                        />
+                        {cover ? (
+                          firstMedia?.type === 'video' || isVideoUrl(cover, firstMedia?.type) ? (
+                            firstMedia?.posterUrl ? (
+                              <img
+                                src={firstMedia.posterUrl}
+                                alt={item.title}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                            ) : (
+                              <video
+                                src={`${cover}#t=1`}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                            )
+                          ) : (
+                            <img
+                              src={cover}
+                              alt={item.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                          )
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-700 to-slate-800 text-xs font-bold text-white">
+                            ATB LAND
+                          </div>
+                        )}
                         <span className="absolute left-2.5 top-2.5 rounded-lg bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">
                           {item.typeLabel}
                         </span>

@@ -36,7 +36,29 @@ const CHECKIN_LABELS = {
   CONTACT_HOST: 'Liên hệ chủ nhà',
   EXPRESS_CHECKIN: 'Check-in nhanh',
 };
+function isVideoUrl(url = '', type = '') {
+  if (type === 'video') return true;
+  const clean = String(url || '');
+  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(clean) || clean.includes('/video/upload/');
+}
 
+function getMediaPosterUrl(url = '', type = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (!isVideoUrl(clean, type)) return clean;
+
+  // Nếu là video trên Cloudinary: chuyển /video/upload/ thành ảnh .jpg ở giây thứ 1
+  if (clean.includes('/video/upload/')) {
+    const [base, query] = clean.split('?');
+    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
+    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
+      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
+      : `${withFrame}.jpg`;
+    return query ? `${asJpg}?${query}` : asJpg;
+  }
+
+  return '';
+}
 function normalizeStayType(rawValue) {
   const normalized = String(rawValue || '')
     .trim()
@@ -126,11 +148,13 @@ function normalizeAccommodation(item) {
     amenities: amenityNames,
     images: Array.isArray(item.media)
       ? item.media
-          .filter((m) => m?.url)
-          .map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title || 'Cơ sở lưu trú',
-          }))
+        .filter((m) => m?.url && m.isVisible !== false)
+        .map((m) => ({
+          url: m.url,
+          type: m.type || (isVideoUrl(m.url) ? 'video' : 'image'),
+          posterUrl: getMediaPosterUrl(m.url, m.type),
+          caption: m.caption || item.title || 'Cơ sở lưu trú',
+        }))
       : [],
     description: item.description || '',
   };
@@ -480,21 +504,19 @@ export default function GuesthousesPage() {
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => handleSelectMenuTab(tab.key)}
-                    className={`group -mb-px inline-flex items-center gap-1.5 border-b-2 pb-3 text-base font-bold transition sm:text-lg ${
-                      isActive
-                        ? 'border-teal-700 text-teal-700'
-                        : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                    }`}
+                    className={`group -mb-px inline-flex items-center gap-1.5 border-b-2 pb-3 text-base font-bold transition sm:text-lg ${isActive
+                      ? 'border-teal-700 text-teal-700'
+                      : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                      }`}
                   >
                     <span>{tab.label}</span>
                     <ChevronDown
                       size={16}
                       strokeWidth={2.2}
-                      className={`transition-transform duration-200 ${
-                        isActive
-                          ? 'translate-y-0.5 text-teal-700'
-                          : 'text-slate-400 group-hover:text-slate-600'
-                      }`}
+                      className={`transition-transform duration-200 ${isActive
+                        ? 'translate-y-0.5 text-teal-700'
+                        : 'text-slate-400 group-hover:text-slate-600'
+                        }`}
                     />
                   </button>
                 );
@@ -571,11 +593,10 @@ export default function GuesthousesPage() {
                   key={size}
                   type="button"
                   onClick={() => setPageSize(size)}
-                  className={`rounded-lg px-2.5 py-1.5 transition ${
-                    pageSize === size
-                      ? 'bg-teal-700 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  className={`rounded-lg px-2.5 py-1.5 transition ${pageSize === size
+                    ? 'bg-teal-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
                 >
                   {size} chỗ/trang
                 </button>
@@ -585,11 +606,10 @@ export default function GuesthousesPage() {
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}
-              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                onlySaved
-                  ? 'border-rose-300 bg-rose-50 text-rose-600'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
-              }`}
+              className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${onlySaved
+                ? 'border-rose-300 bg-rose-50 text-rose-600'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
+                }`}
             >
               <span>Đã lưu ({savedIds.length})</span>
             </button>
@@ -617,9 +637,9 @@ export default function GuesthousesPage() {
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {paginatedList.map((item) => {
                 const isSaved = savedIds.includes(item.id);
-                const cover = item.images?.[0]?.url;
+                const firstMedia = item.images?.[0];
+                const cover = firstMedia?.url;
                 const primaryCheckIn = item.checkInTypes?.[0];
-
                 return (
                   <article
                     key={item.id}
@@ -629,12 +649,31 @@ export default function GuesthousesPage() {
                     <div>
                       <div className="relative h-44 overflow-hidden bg-slate-100">
                         {cover ? (
-                          <img
-                            src={cover}
-                            alt={item.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                          />
+                          firstMedia?.type === 'video' || isVideoUrl(cover, firstMedia?.type) ? (
+                            firstMedia?.posterUrl ? (
+                              <img
+                                src={firstMedia.posterUrl}
+                                alt={item.title}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                            ) : (
+                              <video
+                                src={`${cover}#t=1`}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                            )
+                          ) : (
+                            <img
+                              src={cover}
+                              alt={item.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                            />
+                          )
                         ) : (
                           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-700 to-slate-800 text-xs font-bold text-white">
                             ATB LAND
@@ -753,11 +792,10 @@ export default function GuesthousesPage() {
                     key={pageNum}
                     type="button"
                     onClick={() => setCurrentPage(pageNum)}
-                    className={`h-9 min-w-[36px] rounded-xl border px-2.5 text-xs font-bold transition ${
-                      pageNum === safePage
-                        ? 'border-teal-700 bg-teal-700 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
-                    }`}
+                    className={`h-9 min-w-[36px] rounded-xl border px-2.5 text-xs font-bold transition ${pageNum === safePage
+                      ? 'border-teal-700 bg-teal-700 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500'
+                      }`}
                   >
                     {pageNum}
                   </button>

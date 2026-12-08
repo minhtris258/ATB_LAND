@@ -17,6 +17,7 @@ import RatingRoutes from './routes/ratingRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
 
 const app = express();
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/atb_land';
@@ -57,5 +58,8 @@ app.use('/api', RatingRoutes);
 app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api', userRoutes);
+app.use('/api/upload', uploadRoutes);
 
 export default app;
+
+
