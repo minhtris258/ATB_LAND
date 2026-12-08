@@ -919,74 +919,12 @@ export default function Home() {
           </div>
         </div>
 
-        {/* KHU VỰC 1: PHÒNG TRỌ & CĂN HỘ */}
-        <section id="danh-sach-rental-rooms" className="scroll-mt-20 sm:scroll-mt-24">
-          <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/20 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
-            <div>
-              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
-                Thuê dài hạn theo tháng • Hẹn lịch xem phòng
-              </span>
-              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
-                Phòng trọ &amp; Căn hộ
-              </h2>
-              <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
-                {rooms.length} phòng trọ &amp; căn hộ
-              </p>
-            </div>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              Minh bạch giá/tháng, điện nước &amp; đặt lịch xem trực tiếp
-            </p>
-          </div>
-
-          {loading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-400">
-              Đang tải danh sách phòng trọ &amp; căn hộ...
-            </div>
-          ) : rooms.length > 0 ? (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
-                {visibleRooms.map(renderCard)}
-              </div>
-
-              {hasMoreRooms && (
-                <div className="mt-6 flex justify-center sm:mt-8">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllRooms((prev) => !prev)}
-                    className="w-full cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:w-auto sm:text-sm"
-                  >
-                    {showAllRooms
-                      ? 'Thu gọn danh sách phòng trọ'
-                      : `Xem thêm (${rooms.length - cardsInitialLimit} phòng trọ & căn hộ khác)`}
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center sm:py-12">
-              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                Không có phòng trọ &amp; căn hộ phù hợp
-              </h3>
-              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-                Thử đổi thành phố, mức giá hoặc đặt lại bộ lọc để xem các phòng trọ &amp; căn hộ khác.
-              </p>
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="mt-4 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-700 sm:text-sm"
-              >
-                Đặt lại bộ lọc
-              </button>
-            </div>
-          )}
-        </section>
-
-        {/* KHU VỰC 2: KHÁCH SẠN, HOMESTAY & RESORT */}
+        {/* KHU VỰC 1: KHÁCH SẠN, HOMESTAY & RESORT */}
         <section id="danh-sach-ks-resort" className="scroll-mt-20 sm:scroll-mt-24">
           <div className="mb-5 flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-3.5 sm:mb-6 lg:flex-row lg:items-end lg:pb-4">
             <div>
               <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
-                Lưu trú theo đêm • Không thu cọc trước
+                • Lưu trú theo đêm.
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                 Khách sạn, Homestay &amp; Resort
@@ -1043,6 +981,68 @@ export default function Home() {
               </h3>
               <p className="mt-1 text-xs text-slate-500 sm:text-sm">
                 Thử đổi thành phố, kiểu check-in hoặc đặt lại bộ lọc để xem các cơ sở khác.
+              </p>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="mt-4 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-teal-700 sm:text-sm"
+              >
+                Đặt lại bộ lọc
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* KHU VỰC 2: PHÒNG TRỌ & CĂN HỘ */}
+        <section id="danh-sach-rental-rooms" className="scroll-mt-20 sm:scroll-mt-24">
+          <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/20 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
+            <div>
+              <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
+                • Thuê dài hạn theo tháng.
+              </span>
+              <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
+                Phòng trọ &amp; Căn hộ
+              </h2>
+              <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
+                {rooms.length} phòng trọ &amp; căn hộ
+              </p>
+            </div>
+            <p className="text-xs text-slate-500 sm:text-sm">
+              Minh bạch giá/tháng, điện nước &amp; đặt lịch xem trực tiếp
+            </p>
+          </div>
+
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-400">
+              Đang tải danh sách phòng trọ &amp; căn hộ...
+            </div>
+          ) : rooms.length > 0 ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+                {visibleRooms.map(renderCard)}
+              </div>
+
+              {hasMoreRooms && (
+                <div className="mt-6 flex justify-center sm:mt-8">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRooms((prev) => !prev)}
+                    className="w-full cursor-pointer rounded-xl border border-teal-600 bg-white px-5 py-2.5 text-xs font-bold text-teal-700 shadow-xs transition hover:bg-teal-600 hover:text-white sm:w-auto sm:text-sm"
+                  >
+                    {showAllRooms
+                      ? 'Thu gọn danh sách phòng trọ'
+                      : `Xem thêm (${rooms.length - cardsInitialLimit} phòng trọ & căn hộ khác)`}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center sm:py-12">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                Không có phòng trọ &amp; căn hộ phù hợp
+              </h3>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                Thử đổi thành phố, mức giá hoặc đặt lại bộ lọc để xem các phòng trọ &amp; căn hộ khác.
               </p>
               <button
                 type="button"

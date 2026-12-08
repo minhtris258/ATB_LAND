@@ -23,13 +23,13 @@ const PRIORITY_CITIES = ['Hà Nội', 'Hồ Chí Minh', 'Huế', 'Đà Nẵng'];
 
 const MEGA_MENU_CONFIG = {
   '/rental-rooms': {
-    label: 'Phòng Trọ',
+    label: 'Căn Hộ mini',
     basePath: '/rental-rooms',
     typesTitle: 'Theo loại phòng',
     types: [
-      { label: 'Phòng trọ tiêu chuẩn', value: 'BOARDING_ROOM' },
+      { label: 'Căn Hộ mini tiêu chuẩn', value: 'BOARDING_ROOM' },
       { label: 'Căn hộ Studio', value: 'STUDIO' },
-      { label: 'Căn hộ mini', value: 'MINI_APARTMENT' },
+      { label: 'Căn Hộ mini', value: 'MINI_APARTMENT' },
       { label: 'Nhà nguyên căn', value: 'WHOLE_HOUSE' },
       { label: 'Sleepbox tiện nghi', value: 'SLEEPBOX' },
     ],
@@ -40,8 +40,8 @@ const MEGA_MENU_CONFIG = {
       { label: 'Trên 6 triệu / tháng', value: 'OVER_6M' },
     ],
     ctaTitle: 'Chưa tìm được phòng ưng ý?',
-    ctaDesc: 'Khám phá bản đồ phòng trọ chính chủ, không thu cọc online, hẹn xem trực tiếp.',
-    ctaButton: 'Xem tất cả phòng trọ',
+    ctaDesc: 'Khám phá bản đồ Căn Hộ mini chính chủ, không thu cọc online, hẹn xem trực tiếp.',
+    ctaButton: 'Xem tất cả Căn Hộ mini',
     ctaLink: '/rental-rooms',
     guideText: 'Quy chế & chống tin ảo',
     guideLink: '/quy-che-phap-ly',
@@ -118,10 +118,10 @@ const MEGA_MENU_CONFIG = {
 };
 
 const NAV_ITEMS = [
-  { label: 'Phòng Trọ', to: '/rental-rooms', hasMega: true },
   { label: 'Khách Sạn', to: '/hotels', hasMega: true },
-  { label: 'Homestay', to: '/homestays', hasMega: true },
   { label: 'Resort', to: '/resorts', hasMega: true },
+  { label: 'Homestay', to: '/homestays', hasMega: true },
+  { label: 'Căn Hộ mini', to: '/rental-rooms', hasMega: true },
   { label: 'Tòa nhà nổi bật', to: '/toa-nha-noi-bat' },
   { label: 'Booking Tự Động', to: '/booking-tu-dong' },
   { label: 'Quy chế & Pháp lý', to: '/quy-che-phap-ly' },
