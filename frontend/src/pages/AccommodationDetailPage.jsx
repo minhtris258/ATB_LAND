@@ -2062,10 +2062,6 @@ export default function AccommodationDetailPage() {
                       </button>
                     )}
                   </form>
-
-                  <div className="border-t border-slate-200 pt-2 text-xs text-slate-500">
-                    Đơn vị quản lý: <strong className="text-emerald-700">{activeItem?.hostName}</strong>
-                  </div>
                 </div>
               </div>
             </div>

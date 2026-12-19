@@ -40,6 +40,49 @@ function findProvince(cityValue) {
   );
 }
 
+function normalizeLocaleFullName(item, province) {
+  if (!item) return '';
+
+  if (typeof item === 'object') {
+    if (item.FullName) return item.FullName;
+    const rawName = item.Name || '';
+    if (!rawName) return '';
+    if (/^(phường|xã|đặc khu|quận|huyện|thị xã)\s+/i.test(rawName)) {
+      return rawName;
+    }
+    const matchedWard = province?.Wards?.find(
+      (w) => w.Name?.toLowerCase() === rawName.toLowerCase()
+    );
+    if (matchedWard?.FullName) return matchedWard.FullName;
+    const matchedDistrict = province?.Districts?.find(
+      (d) => d.Name?.toLowerCase() === rawName.toLowerCase()
+    );
+    if (matchedDistrict?.FullName) return matchedDistrict.FullName;
+    return rawName;
+  }
+
+  const text = String(item).trim();
+  if (!text) return '';
+  if (/^(phường|xã|đặc khu|quận|huyện|thị xã)\s+/i.test(text)) {
+    return text;
+  }
+
+  const lower = text.toLowerCase();
+  for (const prov of province ? [province, ...VIETNAM_LOCALES] : VIETNAM_LOCALES) {
+    const ward = prov.Wards?.find(
+      (w) => w.FullName?.toLowerCase() === lower || w.Name?.toLowerCase() === lower
+    );
+    if (ward?.FullName) return ward.FullName;
+
+    const district = prov.Districts?.find(
+      (d) => d.FullName?.toLowerCase() === lower || d.Name?.toLowerCase() === lower
+    );
+    if (district?.FullName) return district.FullName;
+  }
+
+  return text;
+}
+
 export default function SearchFilterForm({
   keyword,
   onKeywordChange,
@@ -116,18 +159,36 @@ export default function SearchFilterForm({
   const wards = useMemo(() => {
     let baseList = [];
     if (Array.isArray(availableDistricts) && availableDistricts.length > 0) {
-      baseList = availableDistricts;
+      baseList = availableDistricts
+        .map((item) => normalizeLocaleFullName(item, selectedProvince))
+        .filter(Boolean);
     } else if (selectedProvince?.Districts?.length) {
-      baseList = selectedProvince.Districts.map((d) => d.Name || d.FullName).filter(Boolean);
+      baseList = selectedProvince.Districts.map((d) => d.FullName || d.Name).filter(Boolean);
     } else if (selectedProvince?.Wards?.length) {
       baseList = selectedProvince.Wards.map((w) => w.FullName || w.Name).filter(Boolean);
     }
+
+    const dedupedList = Array.from(new Set(baseList));
+    const normalizedDistrict =
+      district && district !== 'ALL'
+        ? normalizeLocaleFullName(district, selectedProvince)
+        : district;
+
     // Giữ lại giá trị district từ URL nếu chưa nằm sẵn trong danh sách
-    if (district && district !== 'ALL' && !baseList.includes(district)) {
-      return [district, ...baseList];
+    if (
+      normalizedDistrict &&
+      normalizedDistrict !== 'ALL' &&
+      !dedupedList.includes(normalizedDistrict)
+    ) {
+      return [normalizedDistrict, ...dedupedList];
     }
-    return baseList;
+    return dedupedList;
   }, [availableDistricts, selectedProvince, district]);
+
+  const selectedDistrictValue = useMemo(() => {
+    if (!district || district === 'ALL') return 'ALL';
+    return normalizeLocaleFullName(district, selectedProvince);
+  }, [district, selectedProvince]);
 
   const handleCitySelect = (e) => {
     const nextCity = e.target.value;
@@ -225,15 +286,15 @@ export default function SearchFilterForm({
           </label>
           <select
             id="filter-district"
-            value={district}
+            value={selectedDistrictValue}
             onChange={(e) => onDistrictChange?.(e.target.value)}
             disabled={city === 'ALL' && wards.length === 0}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition focus:border-teal-600 focus:bg-white disabled:opacity-60"
           >
             <option value="ALL">Tất cả khu vực</option>
-            {wards.map((wardName, idx) => (
-              <option key={`${wardName}-${idx}`} value={wardName}>
-                {wardName}
+            {wards.map((wardFullName, idx) => (
+              <option key={`${wardFullName}-${idx}`} value={wardFullName}>
+                {wardFullName}
               </option>
             ))}
           </select>

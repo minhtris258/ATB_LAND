@@ -115,6 +115,30 @@ const MEGA_MENU_CONFIG = {
     guideText: 'Tòa nhà & điểm đến nổi bật',
     guideLink: '/toa-nha-noi-bat',
   },
+    '/villas': {
+    label: 'Villa',
+    basePath: '/villas',
+    typesTitle: 'Loại hình villa',
+    types: [
+      { label: 'Villa nguyên căn', value: 'ENTIRE_VILLA' },
+      { label: 'Villa hồ bơi riêng', value: 'PRIVATE_POOL' },
+      { label: 'Villa nghỉ dưỡng nhóm', value: 'GROUP_STAY' },
+      { label: 'Villa ven biển / sân vườn', value: 'GARDEN_BEACH' },
+    ],
+    prices: [
+      { label: '2 – 4 triệu / đêm', value: '2M_TO_4M' },
+      { label: '4 – 7 triệu / đêm', value: '4M_TO_7M' },
+      { label: '7 – 12 triệu / đêm', value: '7M_TO_12M' },
+      { label: 'Trên 12 triệu / đêm', value: 'OVER_12M' },
+    ],
+    ctaTitle: 'Không gian riêng tư đẳng cấp',
+    ctaDesc: 'Đặt trực tiếp villa đối tác, đầy đủ tiện nghi, giá minh bạch không phí ẩn.',
+    ctaButton: 'Xem tất cả Villa',
+    ctaLink: '/villa',
+    guideText: 'Tòa nhà & điểm đến nổi bật',
+    guideLink: '/toa-nha-noi-bat',
+  },
+
 };
 
 const NAV_ITEMS = [
