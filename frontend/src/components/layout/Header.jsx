@@ -369,12 +369,12 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                   setOpenMegaKey(null);
                   setQuickSearchOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-teal-600 hover:bg-white hover:text-teal-700"
+                className="group inline-flex items-center overflow-hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-600 transition-all duration-300 hover:border-teal-600 hover:bg-white hover:px-3.5 hover:text-teal-700"
               >
-                <Search size={15} className="text-teal-700" />
-                <span className="hidden xl:inline">Tìm Trọ, homestay...</span>
-                <span className="xl:hidden">Tìm kiếm</span>
-                
+                <Search size={15} className="shrink-0 text-teal-700" />
+                <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 ease-in-out group-hover:ml-2 group-hover:max-w-[180px] group-hover:opacity-100">
+                  Tìm trọ, homestay...
+                </span>
               </button>
 
               {isAuthenticated ? (
@@ -383,14 +383,18 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                     <button
                       type="button"
                       onClick={handleHostRegisterClick}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border border-teal-700 px-3.5 py-1.5 text-sm font-semibold transition ${
+                      className={`group inline-flex items-center overflow-hidden rounded-full border border-teal-700 px-2.5 py-2 text-xs font-semibold transition-all duration-300 hover:px-3.5 ${
                         isHostRegisterActive
                           ? 'bg-teal-700 text-white'
-                          : 'text-teal-700 hover:bg-teal-700 hover:text-white'
+                          : 'bg-white text-teal-700 hover:bg-teal-700 hover:text-white'
                       }`}
                     >
-                      <Building2 size={16} />
-                      Cho thuê chỗ ở
+                      <Building2 size={15} className="shrink-0" />
+                      <span className="grid grid-cols-[0fr] opacity-0 transition-all duration-300 ease-in-out group-hover:ml-2 group-hover:grid-cols-[1fr] group-hover:opacity-100">
+                        <span className="overflow-hidden whitespace-nowrap">
+                          Cho thuê chỗ ở
+                        </span>
+                      </span>
                     </button>
                   )}
 
@@ -550,7 +554,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
             <div className="mx-auto max-w-7xl px-6 py-7 lg:px-8">
               <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4">
                 <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-slate-400">
-                  <MapPin size={13} className="text-teal-600" /> Thành phố:
+                  <MapPin size={15} className="text-teal-600" /> Thành phố:
                 </span>
                 {localeCities.slice(0, 8).map((c) => {
                   const isSelected = activeLocaleCity?.code === c.code;
@@ -560,7 +564,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                       type="button"
                       onMouseEnter={() => setSelectedCityCode(c.code)}
                       onClick={() => navigateWithFilter(activeMegaData.basePath, { city: c.name })}
-                      className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      className={`rounded-full px-3 py-1 text-base font-bold transition ${
                         isSelected
                           ? 'bg-teal-700 text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-700'
@@ -599,7 +603,7 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
                           type="button"
                           onClick={() =>
                             navigateWithFilter(activeMegaData.basePath, {
-                              city: activeLocaleCity?.name,
+                              city: activeLocaleCity?.fullName,
                               district: dist,
                             })
                           }
