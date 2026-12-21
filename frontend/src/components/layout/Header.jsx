@@ -589,127 +589,139 @@ export default function Header({ onOpenAuthModal, onOpenPostRoomGuide }) {
               </div>
 
               <div className="grid grid-cols-12 gap-8">
-                <div className="col-span-3 space-y-2.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Theo khu vực ({activeLocaleCity?.name || 'Toàn quốc'})
-                  </div>
-                  <ul className="space-y-1.5">
-                    {(activeLocaleCity?.districts?.length > 0
-                      ? activeLocaleCity.districts.slice(0, 7)
-                      : ['Khu vực trung tâm', 'Gần đại học', 'Gần biển / Sông Hương']
-                    ).map((dist) => (
-                      <li key={dist}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigateWithFilter(activeMegaData.basePath, {
-                              city: activeLocaleCity?.fullName,
-                              district: dist,
-                            })
-                          }
-                          className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
-                        >
-                          <span className="truncate">{dist}</span>
-                          <span className="text-xs font-normal text-slate-400">→</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigateWithFilter(activeMegaData.basePath, {
-                        city: activeLocaleCity?.name,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 pt-1 text-xs font-extrabold text-teal-700 hover:underline"
-                  >
-                    Tất cả {activeLocaleCity?.name} <ArrowRight size={13} />
-                  </button>
-                </div>
+  <div className="col-span-3 space-y-2.5">
+    <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+      Theo khu vực ({activeLocaleCity?.fullName || 'Toàn quốc'})
+    </div>
+    <ul className="space-y-1.5">
+      {(activeLocaleCity?.districts?.length > 0
+        ? activeLocaleCity.districts.slice(0, 7)
+        : ['Khu vực trung tâm', 'Gần đại học', 'Gần biển / Sông Hương']
+      ).map((dist) => {
+        const rawArea = typeof dist === 'string' ? dist : dist?.fullName || dist?.name || '';
+        const areaFullName = /^(phường|xã|thị trấn|quận|huyện|thị xã)\b/i.test(rawArea.trim())
+          ? rawArea.trim()
+          : /^(xã|thôn|ấp|bản)\b/i.test(rawArea.trim())
+            ? rawArea.trim()
+            : rawArea
+              ? `Phường ${rawArea.trim()}`
+              : '';
 
-                <div className="col-span-3 space-y-2.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    {activeMegaData.typesTitle}
-                  </div>
-                  <ul className="space-y-1.5">
-                    {activeMegaData.types.map((t) => (
-                      <li key={t.value}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigateWithFilter(activeMegaData.basePath, {
-                              city: activeLocaleCity?.name,
-                              type: t.value,
-                            })
-                          }
-                          className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
-                        >
-                          <span>{t.label}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+        return (
+          <li key={areaFullName || rawArea}>
+            <button
+              type="button"
+              onClick={() =>
+                navigateWithFilter(activeMegaData.basePath, {
+                  city: activeLocaleCity?.fullName,
+                  district: areaFullName,
+                })
+              }
+              className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+            >
+              <span className="truncate">{areaFullName}</span>
+              <span className="text-xs font-normal text-slate-400">→</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+    <button
+      type="button"
+      onClick={() =>
+        navigateWithFilter(activeMegaData.basePath, {
+          city: activeLocaleCity?.fullName,
+        })
+      }
+      className="inline-flex items-center gap-1 pt-1 text-xs font-extrabold text-teal-700 hover:underline"
+    >
+      Tất cả {activeLocaleCity?.fullName} <ArrowRight size={13} />
+    </button>
+  </div>
 
-                <div className="col-span-3 space-y-2.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Theo mức giá
-                  </div>
-                  <ul className="space-y-1.5">
-                    {activeMegaData.prices.map((p) => (
-                      <li key={p.value}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigateWithFilter(activeMegaData.basePath, {
-                              city: activeLocaleCity?.name,
-                              priceRange: p.value,
-                            })
-                          }
-                          className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
-                        >
-                          <span>{p.label}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+  <div className="col-span-3 space-y-2.5">
+    <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+      {activeMegaData.typesTitle}
+    </div>
+    <ul className="space-y-1.5">
+      {activeMegaData.types.map((t) => (
+        <li key={t.value}>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithFilter(activeMegaData.basePath, {
+                city: activeLocaleCity?.fullName,
+                type: t.value,
+              })
+            }
+            className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+          >
+            <span>{t.label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
 
-                <div className="col-span-3">
-                  <div className="flex h-full flex-col justify-between rounded-2xl border border-teal-100 bg-teal-50/70 p-5">
-                    <div>
-                      <h4 className="text-sm font-extrabold text-slate-900">
-                        {activeMegaData.ctaTitle}
-                      </h4>
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                        {activeMegaData.ctaDesc}
-                      </p>
-                    </div>
+  <div className="col-span-3 space-y-2.5">
+    <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+      Theo mức giá
+    </div>
+    <ul className="space-y-1.5">
+      {activeMegaData.prices.map((p) => (
+        <li key={p.value}>
+          <button
+            type="button"
+            onClick={() =>
+              navigateWithFilter(activeMegaData.basePath, {
+                city: activeLocaleCity?.fullName,
+                priceRange: p.value,
+              })
+            }
+            className="flex w-full items-center justify-between rounded-lg py-1 text-left text-sm font-semibold text-slate-800 transition hover:text-teal-700"
+          >
+            <span>{p.label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
 
-                    <div className="mt-4 space-y-2.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigateWithFilter(activeMegaData.ctaLink, {
-                            city: activeLocaleCity?.name,
-                          })
-                        }
-                        className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-teal-800"
-                      >
-                        {activeMegaData.ctaButton}
-                      </button>
-                      <Link
-                        to={activeMegaData.guideLink}
-                        onClick={() => setOpenMegaKey(null)}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline"
-                      >
-                        {activeMegaData.guideText} <ArrowRight size={13} />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </div>
+  <div className="col-span-3">
+    <div className="flex h-full flex-col justify-between rounded-2xl border border-teal-100 bg-teal-50/70 p-5">
+      <div>
+        <h4 className="text-sm font-extrabold text-slate-900">
+          {activeMegaData.ctaTitle}
+        </h4>
+        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+          {activeMegaData.ctaDesc}
+        </p>
+      </div>
+
+      <div className="mt-4 space-y-2.5">
+        <button
+          type="button"
+          onClick={() =>
+            navigateWithFilter(activeMegaData.ctaLink, {
+              city: activeLocaleCity?.fullName,
+            })
+          }
+          className="w-full rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-teal-800"
+        >
+          {activeMegaData.ctaButton}
+        </button>
+        <Link
+          to={activeMegaData.guideLink}
+          onClick={() => setOpenMegaKey(null)}
+          className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline"
+        >
+          {activeMegaData.guideText} <ArrowRight size={13} />
+        </Link>
+      </div>
+    </div>
+  </div>
+</div>
+
             </div>
           </div>
         )}

@@ -77,16 +77,14 @@ export default function HeroSearch({
       {/* Nội dung chính */}
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto mb-8 max-w-3xl text-center">
-          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3.5 py-1 text-xs font-semibold tracking-wide text-white backdrop-blur">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            Không thu cọc trực tuyến • Xác thực chính chủ 100%
-          </span>
-          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+          
+          <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
             ĐẶT PHÒNG TIỆN LỢI, MINH BẠCH CÙNG ATB LAND
           </h1>
-          <p className="mx-auto mt-3.5 max-w-2xl text-base text-teal-100 sm:text-lg">
-            Khám phá không gian lưu trú tại mọi địa điểm. Ảnh thực tế, đặt lịch hẹn - xem phòng - giữ phòng không cần đặt cọc trước.
-          </p>
+          <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-3.5 py-1 text-base font-semibold tracking-wide text-white backdrop-blur">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+            Khám phá không gian lưu trú tại mọi địa điểm. Xác thực chính chủ 100%
+          </span>
         </div>
 
         <div className="rounded-3xl border border-slate-100 bg-white p-4 text-slate-800 shadow-2xl sm:p-6">

@@ -1581,25 +1581,6 @@ export default function AccommodationDetailPage() {
                   )}
                 </div>
 
-                <div>
-                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
-                    Mô tả không gian &amp; vị trí
-                  </h2>
-                  <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
-                    Địa chỉ: {activeItem.address}
-                  </p>
-                  <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">
-                    {String(activeItem.description || '')
-                      .replace(/\r\n/g, '\n')
-                      .split('\n')
-                      .map((line) => line.trim())
-                      .filter(Boolean)
-                      .map((line, idx) => (
-                        <p key={idx}>{line}</p>
-                      ))}
-                  </div>
-                </div>
-
                 {activeItem.roomGroups?.length > 0 && (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1791,11 +1772,11 @@ export default function AccommodationDetailPage() {
                     <h2 className="mb-2.5 text-base font-extrabold text-slate-900">
                       Tiện ích nổi bật
                     </h2>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-4">
                       {activeItem.amenities.map((am) => (
                         <span
                           key={am.id}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50/80 px-3 py-1.5 text-xs font-semibold text-teal-800"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50/80 px-3 lg:py-2 md:1.5 lg:text-base md:text-xs font-semibold text-teal-800"
                         >
                           <AmenityIcon name={am.icon} size={14} className="text-teal-700" />
                           <span>{am.name}</span>
@@ -1811,6 +1792,42 @@ export default function AccommodationDetailPage() {
                   latitude={activeItem.latitude}
                   longitude={activeItem.longitude}
                 />
+
+                                {/* Mô Tả */}
+                <div>
+                  <h2 className="mb-1 text-base font-extrabold text-slate-900">
+                    Mô tả không gian &amp; vị trí
+                  </h2>
+                  <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
+                    Địa chỉ: {activeItem.address}
+                  </p>
+
+                  <details className="group mb-4">
+                    <summary className="relative cursor-pointer list-none text-sm leading-relaxed text-slate-600 [&::-webkit-details-marker]:hidden">
+                      <div className="relative">
+                        <div className="whitespace-pre-line line-clamp-3 group-open:line-clamp-none">
+                          {String(activeItem.description || '')
+                            .replace(/\r\n/g, '\n')
+                            .split('\n')
+                            .map((line) => line.trim())
+                            .filter(Boolean)
+                            .join('\n')}
+                        </div>
+
+                        {/* Lớp mờ phủ lên chữ + nút Xem thêm ở giữa */}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-14 items-end justify-center bg-gradient-to-t from-white via-white/85 to-transparent pb-0.5 group-open:hidden">
+                          <span className="pointer-events-auto rounded-full border border-dashed border-teal-700 bg-white/95 px-3 py-1 text-xs font-bold text-teal-700 shadow-xs hover:underline">
+                            Xem thêm
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="mt-2 hidden text-xs font-bold text-teal-700 hover:underline group-open:inline-block">
+                        Thu gọn
+                      </span>
+                    </summary>
+                  </details>
+                </div>
               </div>
 
               <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
