@@ -18,6 +18,8 @@ import mapRoutes from './routes/mapRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import promotionRoutes from './routes/promotionRoutes.js';
+import voucherRoutes from './routes/voucherRoutes.js';
 
 const app = express();
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/atb_land';
@@ -59,6 +61,8 @@ app.use('/api/map', mapRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api', userRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api', promotionRoutes);
+app.use('/api', voucherRoutes);
 
 export default app;
 

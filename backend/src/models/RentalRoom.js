@@ -19,6 +19,7 @@ const rentalRoomSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
     },
+    isFeaturedHome: { type: Boolean, default: false, index: true },
     category: {
       type: String,
       enum: ['BOARDING_ROOM', 'STUDIO', 'MINI_APARTMENT', 'WHOLE_HOUSE', 'SLEEPBOX'],

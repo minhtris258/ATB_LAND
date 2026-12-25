@@ -77,6 +77,7 @@ const INITIAL_FORM = {
   totalRooms: 1,
   availableRooms: 1,
   status: 'ACTIVE',
+  isFeaturedHome: false,
   amenityIds: [],
   media: [],
 };
@@ -375,6 +376,7 @@ export default function RentalRoomsPage() {
       totalRooms: total,
       availableRooms: avail,
       status: row.status || 'ACTIVE',
+      isFeaturedHome: Boolean(row.isFeaturedHome),
       amenityIds: normalizedAmenityIds,
       media: normalizeMediaList(row.media || [], row.title),
     });
@@ -396,6 +398,24 @@ export default function RentalRoomsPage() {
       reload();
     } catch (err) {
       notify(err.message || 'Không thể cập nhật trạng thái phòng trọ', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleToggleFeaturedHome(row) {
+    const nextFeatured = !Boolean(row.isFeaturedHome);
+    setSubmitting(true);
+    try {
+      await api.rentalRooms.update(row._id, { isFeaturedHome: nextFeatured });
+      notify(
+        nextFeatured
+          ? `Đã thêm "${row.title}" vào Gợi ý trang chủ`
+          : `Đã gỡ "${row.title}" khỏi Gợi ý trang chủ`
+      );
+      reload();
+    } catch (err) {
+      notify(err.message || 'Không thể cập nhật cờ gợi ý trang chủ', true);
     } finally {
       setSubmitting(false);
     }
@@ -451,6 +471,7 @@ export default function RentalRoomsPage() {
           availableRooms,
         },
         status: form.status,
+        isFeaturedHome: Boolean(form.isFeaturedHome),
         amenityIds: form.amenityIds,
         media: cleanMedia,
       };
@@ -525,6 +546,12 @@ export default function RentalRoomsPage() {
                   <Home size={11} className="text-slate-500" />
                   {catLabel}
                 </span>
+                {row.isFeaturedHome && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                    <Star size={10} className="fill-current" />
+                    Gợi ý Home
+                  </span>
+                )}
                 {mediaArr.length > 0 && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 font-semibold text-teal-700">
                     <Eye size={11} />
@@ -659,6 +686,15 @@ export default function RentalRoomsPage() {
               </Button>
             )}
             <Button
+              variant={row.isFeaturedHome ? 'primary' : 'secondary'}
+              disabled={submitting}
+              className="px-2.5 py-1.5 text-xs whitespace-nowrap"
+              onClick={() => handleToggleFeaturedHome(row)}
+            >
+              <Star size={13} className={row.isFeaturedHome ? 'fill-current' : ''} />
+              {row.isFeaturedHome ? 'Bỏ gợi ý' : 'Gợi ý Home'}
+            </Button>
+            <Button
               variant="secondary"
               className="px-2.5 py-1.5 text-xs whitespace-nowrap"
               onClick={() => openEditForm(row)}
@@ -711,7 +747,6 @@ export default function RentalRoomsPage() {
         </div>
       )}
 
-      {/* Filter Tabs bên trái & nút Đăng phòng trọ tách riêng bên phải */}
       <div className="flex flex-col gap-3 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {filterTabs.map((tab) => {
@@ -814,6 +849,16 @@ export default function RentalRoomsPage() {
               </p>
             </div>
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs font-bold text-amber-950 sm:text-sm">
+            <input
+              type="checkbox"
+              checked={Boolean(form.isFeaturedHome)}
+              onChange={(e) => setForm({ ...form, isFeaturedHome: e.target.checked })}
+              className="h-4 w-4 rounded accent-teal-700"
+            />
+            <span>Gợi ý ở trang chủ (Home) — hiện trong container Phòng trọ được gợi ý</span>
+          </label>
 
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
             <div>

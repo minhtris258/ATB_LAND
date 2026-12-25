@@ -5,12 +5,14 @@ export { accommodationApi } from './accommodationApi';
 export { roomTypeApi } from './roomTypeApi';
 export { rentalRoomApi } from './rentalRoomApi';
 export { bookingApi } from './bookingApi';
+export { promotionApi } from './promotionApi';
+export { voucherApi } from './voucherApi';
 export { ratingApi } from './ratingApi';
 export { mapApi } from './mapApi';
 export { uploadApi } from './uploadApi';
 export { settingApi } from './settingApi';
 export { userApi } from './userApi';
-export { uploadMedia } from './upload'
+export { uploadMedia } from './upload';
 
 import { authApi } from './authApi';
 import { amenityApi } from './amenityApi';
@@ -18,6 +20,8 @@ import { accommodationApi } from './accommodationApi';
 import { roomTypeApi } from './roomTypeApi';
 import { rentalRoomApi } from './rentalRoomApi';
 import { bookingApi } from './bookingApi';
+import { promotionApi } from './promotionApi';
+import { voucherApi } from './voucherApi';
 import { ratingApi } from './ratingApi';
 import { mapApi } from './mapApi';
 import { uploadApi } from './uploadApi';
@@ -31,6 +35,8 @@ export const api = {
   roomTypes: roomTypeApi,
   rentalRooms: rentalRoomApi,
   bookings: bookingApi,
+  promotions: promotionApi,
+  vouchers: voucherApi,
   ratings: ratingApi,
   map: mapApi,
   upload: uploadApi,

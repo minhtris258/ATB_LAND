@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Promotion from '../models/Promotion.js';
+import Voucher from '../models/Voucher.js';
 
 const MIN_PASSWORD_LENGTH = 6;
 const RESET_OTP_TTL_MS = 15 * 60 * 1000; // 15 phút
@@ -200,11 +202,16 @@ export async function updateUser(req, res) {
     }
 
     if (hostProfile && typeof hostProfile === 'object') {
-      user.hostProfile = {
-        ...(user.hostProfile?.toObject ? user.hostProfile.toObject() : user.hostProfile || {}),
-        ...hostProfile,
-      };
-    }
+  const nextProfit =
+    hostProfile.defaultProfitPercent !== undefined
+      ? Math.min(200, Math.max(0, Number(hostProfile.defaultProfitPercent)))
+      : user.hostProfile?.defaultProfitPercent ?? 10;
+  user.hostProfile = {
+    ...(user.hostProfile?.toObject ? user.hostProfile.toObject() : user.hostProfile || {}),
+    ...hostProfile,
+    defaultProfitPercent: Number.isNaN(nextProfit) ? 10 : nextProfit,
+  };
+}
 
     await user.save();
     const updated = await User.findById(id).select(
@@ -596,3 +603,36 @@ export async function deleteUser(req, res) {
   }
 }
 
+export async function getHostPromotionSummary(req, res) {
+  try {
+    const targetHostId =
+      String(req.user?.role || '').toUpperCase() === 'ADMIN' && req.query.hostId
+        ? req.query.hostId
+        : req.user.userId;
+
+    if (!isValidObjectId(targetHostId)) {
+      return res.status(400).json({ success: false, message: 'hostId không hợp lệ.' });
+    }
+
+    const [hostPromotions, assignedVouchers, hostVouchers] = await Promise.all([
+      Promotion.find({ ownerType: 'HOST', hostId: targetHostId }).lean(),
+      Voucher.find({ sourceType: 'ADMIN_ASSIGNED_TO_HOST', assignedHostId: targetHostId }).lean(),
+      Voucher.find({ ownerType: 'HOST', assignedHostId: targetHostId }).lean(),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        hostId: targetHostId,
+        hostPromotionsCount: hostPromotions.length,
+        assignedVouchersCount: assignedVouchers.length,
+        hostVouchersCount: hostVouchers.length,
+        hostPromotions,
+        assignedVouchers,
+        hostVouchers,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -8,12 +8,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  ClipboardList,
   FileText,
   Info,
   MapPin,
   Phone,
   ShieldCheck,
+  TicketPercent,
   User,
 } from 'lucide-react';
 import { api, getAuthToken } from '../api';
@@ -36,6 +36,12 @@ function formatViDate(dateStr) {
   const parts = clean.split('-');
   if (parts.length !== 3) return clean;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function parseVndNumber(val) {
+  if (typeof val === 'number') return Number.isFinite(val) ? Math.max(0, val) : 0;
+  const digits = String(val || '').replace(/[^\d]/g, '');
+  return digits ? Number(digits) : 0;
 }
 
 const STAY_FAQ_ITEMS = [
@@ -78,6 +84,14 @@ export default function BookingConfirmPage() {
   const draft = location.state?.bookingDraft || null;
 
   const storedUser = readStoredUser();
+  const isViewing = draft?.bookingType === 'VIEWING';
+
+  const initialVoucherCode = !isViewing
+    ? String(draft?.payload?.voucherCode || draft?.voucherApplied?.code || '')
+        .trim()
+        .toUpperCase()
+    : '';
+
   const [guestName, setGuestName] = useState(
     String(draft?.guestInfo?.fullName || storedUser?.fullName || storedUser?.name || '').trim()
   );
@@ -90,11 +104,58 @@ export default function BookingConfirmPage() {
   const [note, setNote] = useState(String(draft?.note || '').trim());
   const [agreedTerms, setAgreedTerms] = useState(true);
 
+  const [voucherCode, setVoucherCode] = useState(initialVoucherCode);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  const [voucherError, setVoucherError] = useState('');
+  const [voucherApplied, setVoucherApplied] = useState(
+    !isViewing && draft?.voucherApplied ? draft.voucherApplied : null
+  );
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
   const [scheduleExpanded, setScheduleExpanded] = useState(true);
   const [showAllFaq, setShowAllFaq] = useState(false);
+
+  const rawPayload = draft?.payload || {};
+
+  const parsedOriginalAmount = useMemo(
+    () => parseVndNumber(draft?.originalTotalText),
+    [draft?.originalTotalText]
+  );
+
+  const parsedDraftTotal = useMemo(() => {
+    if (!draft) return 0;
+    if (typeof draft.totalAmount === 'number' && draft.totalAmount > 0) {
+      return draft.totalAmount;
+    }
+    return parseVndNumber(draft.totalText);
+  }, [draft]);
+
+  const prevVoucherDiscount = !isViewing
+    ? Number(draft?.voucherApplied?.discountAmount || 0)
+    : 0;
+
+  const promoDiscountAmount = useMemo(() => {
+    if (!draft || isViewing) return 0;
+    const explicit = Number(draft?.promotionDiscountAmount || 0);
+    if (explicit > 0) return explicit;
+    if (parsedOriginalAmount > parsedDraftTotal + prevVoucherDiscount) {
+      return parsedOriginalAmount - (parsedDraftTotal + prevVoucherDiscount);
+    }
+    return 0;
+  }, [draft, isViewing, parsedOriginalAmount, parsedDraftTotal, prevVoucherDiscount]);
+
+  const promoLabel = String(draft?.promotionLabel || 'Ưu đãi gói phòng').trim();
+
+  const baseOrderAmount = useMemo(() => {
+    if (!draft || isViewing) return 0;
+    if (typeof draft.baseTotalAmount === 'number' && draft.baseTotalAmount > 0) {
+      return draft.baseTotalAmount;
+    }
+    if (parsedOriginalAmount > 0) return parsedOriginalAmount;
+    return parsedDraftTotal + prevVoucherDiscount + promoDiscountAmount;
+  }, [draft, isViewing, parsedOriginalAmount, parsedDraftTotal, prevVoucherDiscount, promoDiscountAmount]);
 
   if (!draft && !confirmedBooking) {
     return (
@@ -118,16 +179,42 @@ export default function BookingConfirmPage() {
     );
   }
 
-  const isViewing = draft?.bookingType === 'VIEWING';
   const faqList = isViewing ? VIEWING_FAQ_ITEMS : STAY_FAQ_ITEMS;
   const visibleFaqs = showAllFaq ? faqList : faqList.slice(0, 3);
 
   const scheduleDisplay = draft?.scheduleText || formatViDate(draft?.checkInDate) || 'Theo thỏa thuận';
-  const totalDisplay =
+
+  const voucherDiscountAmount = !isViewing ? Number(voucherApplied?.discountAmount || 0) : 0;
+  const appliedVoucherCode = !isViewing
+    ? String(voucherApplied?.code || '').trim().toUpperCase()
+    : '';
+
+  const fallbackTotalDisplay =
     draft?.totalText || (draft?.totalAmount > 0 ? formatVND(draft.totalAmount) : 'Miễn phí');
 
-  // Tách thông tin Nhận phòng / Trả phòng hiển thị trong modal
-  const rawPayload = draft?.payload || {};
+  const baseAfterPromo =
+    !isViewing && baseOrderAmount > 0
+      ? Math.max(0, baseOrderAmount - promoDiscountAmount)
+      : parsedDraftTotal;
+
+  const computedFinalAmount =
+    !isViewing && (baseOrderAmount > 0 || promoDiscountAmount > 0 || voucherDiscountAmount > 0)
+      ? Math.max(0, baseAfterPromo - voucherDiscountAmount)
+      : parsedDraftTotal;
+
+  const totalDisplay = isViewing
+    ? fallbackTotalDisplay
+    : baseOrderAmount > 0 || promoDiscountAmount > 0 || voucherDiscountAmount > 0
+      ? formatVND(computedFinalAmount)
+      : fallbackTotalDisplay;
+
+  const originalTotalDisplay =
+    !isViewing && baseOrderAmount > computedFinalAmount
+      ? formatVND(baseOrderAmount)
+      : draft?.originalTotalText && draft.originalTotalText !== totalDisplay
+        ? draft.originalTotalText
+        : '';
+
   const checkInSummary = isViewing
     ? draft?.scheduleText || formatViDate(rawPayload?.viewingSchedule?.viewingDate) || '--'
     : rawPayload?.hourlyBooking
@@ -151,6 +238,48 @@ export default function BookingConfirmPage() {
           rawPayload?.overnightOrDailyBooking?.roomQuantity ||
           1
       );
+
+  async function handleApplyVoucher() {
+    if (isViewing) return;
+    const code = voucherCode.trim().toUpperCase();
+    if (!code) {
+      setVoucherError('Vui lòng nhập mã voucher.');
+      return;
+    }
+
+    setVoucherLoading(true);
+    setVoucherError('');
+    try {
+      const orderValue =
+        baseAfterPromo > 0
+          ? baseAfterPromo
+          : baseOrderAmount > 0
+            ? baseOrderAmount
+            : parseVndNumber(fallbackTotalDisplay);
+      const res = await api.vouchers.preview({
+        code,
+        orderValue,
+        accommodationId: rawPayload?.accommodationId || null,
+        roomId: rawPayload?.roomId || null,
+        rentalRoomId: rawPayload?.rentalRoomId || null,
+        hostId: rawPayload?.hostId || null,
+        bookingMode: rawPayload?.stayBookingMode || null,
+      });
+      setVoucherApplied(res?.data || null);
+      setVoucherCode(code);
+    } catch (err) {
+      setVoucherApplied(null);
+      setVoucherError(err?.message || 'Mã voucher không hợp lệ.');
+    } finally {
+      setVoucherLoading(false);
+    }
+  }
+
+  function handleRemoveVoucher() {
+    setVoucherCode('');
+    setVoucherApplied(null);
+    setVoucherError('');
+  }
 
   async function handleConfirmSubmit(e) {
     if (e) e.preventDefault();
@@ -185,6 +314,14 @@ export default function BookingConfirmPage() {
         },
       };
 
+      if (!isViewing) {
+        if (appliedVoucherCode) {
+          payload.voucherCode = appliedVoucherCode;
+        } else {
+          delete payload.voucherCode;
+        }
+      }
+
       if (payload.viewingSchedule && note.trim()) {
         payload.viewingSchedule = {
           ...payload.viewingSchedule,
@@ -196,6 +333,10 @@ export default function BookingConfirmPage() {
 
       const res = await api.bookings.create(payload);
       const created = res?.data || {};
+      const finalAmount =
+        created?.profitSummary?.customerTotal ??
+        created?.totalAmount ??
+        totalDisplay;
 
       setConfirmedBooking({
         bookingCode:
@@ -205,6 +346,11 @@ export default function BookingConfirmPage() {
         guestPhone: cleanPhone,
         guestEmail: guestEmail.trim(),
         note: note.trim(),
+        voucherCode: !isViewing ? created?.appliedVoucher?.code || appliedVoucherCode || '' : '',
+        voucherDiscount: !isViewing
+          ? Number(created?.appliedVoucher?.discountAmount ?? voucherDiscountAmount ?? 0)
+          : 0,
+        totalLabel: typeof finalAmount === 'number' ? formatVND(finalAmount) : String(finalAmount),
       });
     } catch (err) {
       setErrorMsg(err?.message || 'Không thể hoàn tất đặt phòng. Vui lòng thử lại.');
@@ -215,11 +361,9 @@ export default function BookingConfirmPage() {
 
   return (
     <div className="min-h-screen bg-slate-100/80 text-slate-800 antialiased">
-      {/* MODAL THÔNG BÁO ĐẶT PHÒNG THÀNH CÔNG (THEO MẪU POPUP) */}
       {confirmedBooking && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs">
           <div className="w-full max-w-lg overflow-hidden rounded-lg bg-white shadow-2xl">
-            {/* Phần nội dung trắng phía trên */}
             <div className="px-6 pb-7 pt-9 text-center sm:px-9">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-md">
                 <Check size={32} strokeWidth={3} />
@@ -237,10 +381,8 @@ export default function BookingConfirmPage() {
                 Mã đặt chỗ: #{confirmedBooking.bookingCode}
               </div>
 
-              {/* Đường kẻ nét đứt ngăn cách */}
               <div className="my-6 border-t border-dashed border-slate-200" />
 
-              {/* Khối thông tin cơ sở & ngày giờ */}
               <div className="flex flex-col items-start gap-4 text-left sm:flex-row">
                 {draft?.coverImage ? (
                   <img
@@ -262,7 +404,6 @@ export default function BookingConfirmPage() {
                     {draft?.address || draft?.roomName || 'ATB LAND'}
                   </p>
 
-                  {/* Hàng 1: Nhận phòng / Trả phòng / Phòng */}
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div>
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -292,7 +433,6 @@ export default function BookingConfirmPage() {
                     </div>
                   </div>
 
-                  {/* Hàng 2: Điện thoại / Email */}
                   <div className="mt-3 grid grid-cols-3 gap-2">
                     <div>
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -310,15 +450,24 @@ export default function BookingConfirmPage() {
                       <div className="mt-0.5 truncate text-xs font-bold text-slate-800">
                         {confirmedBooking.guestEmail
                           ? confirmedBooking.guestEmail.toUpperCase()
-                          : totalDisplay}
+                          : confirmedBooking.totalLabel}
                       </div>
                     </div>
                   </div>
+
+                  {confirmedBooking.voucherCode && (
+                    <div className="mt-2.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+                      Đã áp dụng voucher{' '}
+                      <span className="font-mono font-bold">{confirmedBooking.voucherCode}</span>
+                      {confirmedBooking.voucherDiscount > 0
+                        ? ` (-${formatVND(confirmedBooking.voucherDiscount)})`
+                        : ''}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Thanh chân modal màu xám nhạt chứa 2 nút bo tròn */}
             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:px-9">
               <button
                 type="button"
@@ -341,7 +490,6 @@ export default function BookingConfirmPage() {
       )}
 
       <section className="mx-auto max-w-6xl px-4 pb-16 pt-7 sm:px-6 lg:px-8">
-        {/* Thanh điều hướng trên cùng */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
@@ -357,11 +505,8 @@ export default function BookingConfirmPage() {
           </span>
         </div>
 
-        {/* BỐ CỤC 2 CỘT */}
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* ================= CỘT TRÁI (8 CỘT) ================= */}
           <div className="space-y-4 lg:col-span-8">
-            {/* Banner Header trạng thái */}
             <div className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal-600 text-white shadow-sm">
                 <Check size={26} strokeWidth={3} />
@@ -383,7 +528,6 @@ export default function BookingConfirmPage() {
               </div>
             )}
 
-            {/* Card 1: Chi tiết đặt phòng / Lịch trình */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
               <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
                 {isViewing ? 'Chi tiết lịch hẹn' : 'Chi tiết đặt phòng'}
@@ -441,7 +585,6 @@ export default function BookingConfirmPage() {
               </div>
             </div>
 
-            {/* Card 2: Thông tin khách đặt phòng */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
               <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
                 {isViewing ? 'Thông tin người đặt lịch xem' : 'Thông tin khách nhận phòng'}
@@ -535,7 +678,6 @@ export default function BookingConfirmPage() {
               </form>
             </div>
 
-            {/* Card 3: Thông báo hỗ trợ */}
             <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
                 <Bell size={18} />
@@ -554,7 +696,6 @@ export default function BookingConfirmPage() {
               </p>
             </div>
 
-            {/* Card 4: Cam kết ưu đãi không cọc online */}
             <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <ShieldCheck size={18} />
@@ -576,7 +717,6 @@ export default function BookingConfirmPage() {
               </div>
             </div>
 
-            {/* Card 5: Câu hỏi thường gặp */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6">
               <h2 className="text-sm font-extrabold text-slate-900 sm:text-base">
                 Câu hỏi thường gặp
@@ -605,11 +745,9 @@ export default function BookingConfirmPage() {
             </div>
           </div>
 
-          {/* ================= CỘT PHẢI: TÓM TẮT ĐƠN & TỔNG TIỀN (4 CỘT) ================= */}
           <div className="sticky top-20 lg:col-span-4">
             <div className="space-y-3">
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-                {/* Header tiêu đề cơ sở */}
                 <div className="border-b border-slate-100 p-4 sm:p-5">
                   <h2 className="line-clamp-2 text-base font-extrabold text-slate-900">
                     {draft?.title}
@@ -620,7 +758,6 @@ export default function BookingConfirmPage() {
                   </p>
                 </div>
 
-                {/* Thông tin đơn vị quản lý / ảnh cơ sở */}
                 <div className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
                   {draft?.coverImage ? (
                     <img
@@ -643,7 +780,6 @@ export default function BookingConfirmPage() {
                   </div>
                 </div>
 
-                {/* Accordion lịch trình nhận / trả phòng */}
                 <div className="border-b border-slate-100 px-4 py-3 sm:px-5">
                   <button
                     type="button"
@@ -674,12 +810,86 @@ export default function BookingConfirmPage() {
                   )}
                 </div>
 
-                {/* Bảng chi tiết chi phí & Nút đặt */}
                 <div className="space-y-2.5 p-4 sm:p-5">
+                  {!isViewing && (
+                    <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <label className="flex items-center gap-1.5 font-bold text-slate-700">
+                        <TicketPercent size={14} className="text-teal-700" />
+                        <span>Mã ưu đãi / Voucher</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          value={voucherCode}
+                          onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                          placeholder="Nhập mã voucher..."
+                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-bold uppercase outline-none focus:border-teal-600"
+                        />
+                        {voucherApplied ? (
+                          <button
+                            type="button"
+                            onClick={handleRemoveVoucher}
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            Gỡ
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={voucherLoading}
+                            onClick={handleApplyVoucher}
+                            className="rounded-lg bg-slate-900 px-3 py-2 font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            {voucherLoading ? '...' : 'Áp dụng'}
+                          </button>
+                        )}
+                      </div>
+                      {voucherError && (
+                        <p className="text-[11px] font-semibold text-rose-600">{voucherError}</p>
+                      )}
+                      {appliedVoucherCode && (
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-700">
+                          <span>Mã {appliedVoucherCode}</span>
+                          <span>
+                            {voucherDiscountAmount > 0
+                              ? `-${formatVND(voucherDiscountAmount)}`
+                              : 'Đã áp dụng'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between text-xs text-slate-600">
                     <span>{draft?.estimateLabel || 'Giá phòng / gói chọn'}</span>
-                    <span className="font-semibold text-slate-900">{totalDisplay}</span>
+                    <div className="text-right">
+                      <div className="font-semibold text-slate-900">
+                        {originalTotalDisplay || totalDisplay}
+                      </div>
+                      {originalTotalDisplay && (
+                        <div className="text-[11px] text-slate-400 line-through">
+                          {originalTotalDisplay}
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {!isViewing && promoDiscountAmount > 0 && (
+                    <div className="flex items-center justify-between text-xs font-semibold text-rose-600">
+                      <span>{promoLabel}</span>
+                      <span>-{formatVND(promoDiscountAmount)}</span>
+                    </div>
+                  )}
+
+                  {appliedVoucherCode && (
+                    <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
+                      <span>Voucher ({appliedVoucherCode})</span>
+                      <span>
+                        {voucherDiscountAmount > 0
+                          ? `-${formatVND(voucherDiscountAmount)}`
+                          : 'Đã áp dụng'}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between text-xs text-slate-600">
                     <span>Tiền cọc online</span>
@@ -693,7 +903,14 @@ export default function BookingConfirmPage() {
 
                   <div className="flex items-baseline justify-between border-t border-slate-100 pt-3">
                     <span className="text-sm font-extrabold text-slate-900">Tổng cộng</span>
-                    <span className="text-lg font-extrabold text-slate-900">{totalDisplay}</span>
+                    <div className="text-right">
+                      <span className="text-lg font-extrabold text-slate-900">{totalDisplay}</span>
+                      {originalTotalDisplay && (
+                        <div className="text-[11px] font-medium text-slate-400 line-through">
+                          {originalTotalDisplay}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="pt-2">
@@ -716,7 +933,6 @@ export default function BookingConfirmPage() {
                 </div>
               </div>
 
-              {/* Card hướng dẫn quy định lưu trú dưới cột phải */}
               <button
                 type="button"
                 onClick={() => navigate('/quy-che-phap-ly')}

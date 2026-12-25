@@ -75,6 +75,7 @@ const INITIAL_ACC_FORM = {
   checkInTypes: ['RECEPTION_24_7'],
   checkInInstruction: '',
   status: 'ACTIVE',
+  isFeaturedHome: false,
   amenityIds: [],
   media: [],
 };
@@ -401,6 +402,7 @@ async function deleteRatePackageRequest(roomTypeId, unitId, packageId) {
   }
   throw new Error('API xóa gói giá chưa được cấu hình');
 }
+
 function AutoResizeTextarea({ value, onChange, minRows = 3, className = '', ...props }) {
   const textareaRef = useRef(null);
 
@@ -417,11 +419,12 @@ function AutoResizeTextarea({ value, onChange, minRows = 3, className = '', ...p
       rows={minRows}
       value={value}
       onChange={onChange}
-      className={`overflow-hidden resize-none ${className}`}
+      className={`resize-none overflow-hidden ${className}`}
       {...props}
     />
   );
 }
+
 export default function AccommodationsPage() {
   const formRef = useRef(null);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -430,7 +433,6 @@ export default function AccommodationsPage() {
   const [showAccForm, setShowAccForm] = useState(false);
   const [editingAccId, setEditingAccId] = useState(null);
 
-  // Danh sách Hạng phòng & Phòng khởi tạo gộp chung ngay trong bước tạo cơ sở
   const [initialRoomTypes, setInitialRoomTypes] = useState([createEmptyRoomTypeDraft(1)]);
 
   const [expandedAccId, setExpandedAccId] = useState(null);
@@ -553,6 +555,7 @@ export default function AccommodationsPage() {
           : ['RECEPTION_24_7'],
       checkInInstruction: acc.checkInInstruction || '',
       status: acc.status || 'ACTIVE',
+      isFeaturedHome: Boolean(acc.isFeaturedHome),
       amenityIds: normalizedAmenityIds,
       media: normalizeMediaList(acc.media || [], acc.title),
     });
@@ -567,7 +570,6 @@ export default function AccommodationsPage() {
     setInitialRoomTypes([createEmptyRoomTypeDraft(1)]);
   }
 
-  // Helpers quản lý hạng phòng & phòng gộp chung khi tạo cơ sở
   function addInitialRoomType() {
     setInitialRoomTypes((prev) => [...prev, createEmptyRoomTypeDraft(prev.length + 1)]);
   }
@@ -666,6 +668,24 @@ export default function AccommodationsPage() {
     }
   }
 
+  async function handleToggleFeaturedHome(acc) {
+    const nextFeatured = !Boolean(acc.isFeaturedHome);
+    setSubmitting(true);
+    try {
+      await api.accommodations.update(acc._id, { isFeaturedHome: nextFeatured });
+      showToast(
+        nextFeatured
+          ? `Đã thêm "${acc.title}" vào Gợi ý trang chủ`
+          : `Đã gỡ "${acc.title}" khỏi Gợi ý trang chủ`
+      );
+      await reload();
+    } catch (err) {
+      showToast(err.message || 'Không cập nhật được cờ gợi ý trang chủ', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleSubmitAcc(e) {
     e.preventDefault();
     setSubmitting(true);
@@ -686,7 +706,6 @@ export default function AccommodationsPage() {
           isVisible: m.isVisible !== false,
         }));
 
-      // Chuẩn hóa danh sách hạng phòng & phòng khởi tạo nếu đang tạo cơ sở mới
       let roomTypesPayload = [];
       let totalInitialUnits = 0;
 
@@ -783,6 +802,7 @@ export default function AccommodationsPage() {
           totalRoomsCount: Math.max(1, totalInitialUnits || Number(accForm.totalRoomsCount || 1)),
         },
         status: accForm.status,
+        isFeaturedHome: Boolean(accForm.isFeaturedHome),
         amenityIds: accForm.amenityIds,
         media: cleanMedia,
         ...(!editingAccId && roomTypesPayload.length > 0 ? { roomTypes: roomTypesPayload } : {}),
@@ -1073,11 +1093,7 @@ export default function AccommodationsPage() {
         </div>
       )}
 
-      {/* Header & Thanh tìm kiếm / lọc */}
-      
-       
-
-       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
         <input
           type="text"
           value={searchText}
@@ -1118,9 +1134,7 @@ export default function AccommodationsPage() {
           <Plus size={16} /> Thêm cơ sở
         </Button>
       </div>
-      
 
-      {/* Form thêm / sửa cơ sở lưu trú (Gộp chung Hạng phòng & Phòng khi tạo mới) */}
       {showAccForm && (
         <form
           ref={formRef}
@@ -1150,7 +1164,6 @@ export default function AccommodationsPage() {
             </button>
           </div>
 
-          {/* PHẦN 1: THÔNG TIN CƠ SỞ LƯU TRÚ */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1283,6 +1296,16 @@ export default function AccommodationsPage() {
             </div>
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs font-bold text-amber-950 sm:text-sm">
+            <input
+              type="checkbox"
+              checked={Boolean(accForm.isFeaturedHome)}
+              onChange={(e) => setAccForm({ ...accForm, isFeaturedHome: e.target.checked })}
+              className="h-4 w-4 rounded accent-teal-700"
+            />
+            <span>Gợi ý ở trang chủ (Home) — hiện trong container Lưu trú được gợi ý</span>
+          </label>
+
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
               Mô tả tổng quan cơ sở
@@ -1383,7 +1406,6 @@ export default function AccommodationsPage() {
             onChange={(nextMedia) => setAccForm((prev) => ({ ...prev, media: nextMedia }))}
           />
 
-          {/* PHẦN 2: GỘP CHUNG TẠO HẠNG PHÒNG & DANH SÁCH PHÒNG (KHI TẠO CƠ SỞ MỚI) */}
           {!editingAccId && (
             <div className="space-y-4 rounded-2xl border-2 border-teal-200/80 bg-teal-50/35 p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-teal-200/70 pb-3">
@@ -1527,7 +1549,6 @@ export default function AccommodationsPage() {
                         </div>
                       </div>
 
-                      {/* Tiện ích riêng của hạng phòng */}
                       <div className="space-y-1">
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
                           <Sparkles size={13} className="text-teal-600" /> Tiện ích riêng hạng phòng
@@ -1553,7 +1574,6 @@ export default function AccommodationsPage() {
                         </div>
                       </div>
 
-                      {/* Hình ảnh hạng phòng */}
                       <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
                         <span className="block text-xs font-bold text-slate-700">
                           Ảnh / Video của hạng phòng #{rtIdx + 1}
@@ -1577,7 +1597,6 @@ export default function AccommodationsPage() {
                         )}
                       </div>
 
-                      {/* Danh sách các phòng cụ thể trong hạng phòng này */}
                       <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                         <div className="flex items-center justify-between">
                           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
@@ -1783,7 +1802,6 @@ export default function AccommodationsPage() {
         </form>
       )}
 
-      {/* Danh sách Khách sạn / Resort / Homestay */}
       {loading ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-400">
           Đang tải danh sách cơ sở lưu trú...
@@ -1865,6 +1883,11 @@ export default function AccommodationsPage() {
                         >
                           {statusInfo.label}
                         </span>
+                        {acc.isFeaturedHome && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                            <Star size={11} className="fill-current" /> Gợi ý Home
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -1925,6 +1948,16 @@ export default function AccommodationsPage() {
                           <Pencil size={13} /> Sửa cơ sở
                         </Button>
 
+                        <Button
+                          variant={acc.isFeaturedHome ? 'primary' : 'secondary'}
+                          className="px-3 py-1.5 text-xs"
+                          disabled={submitting}
+                          onClick={() => handleToggleFeaturedHome(acc)}
+                        >
+                          <Star size={13} className={acc.isFeaturedHome ? 'fill-current' : ''} />
+                          {acc.isFeaturedHome ? 'Bỏ gợi ý Home' : 'Gợi ý Home'}
+                        </Button>
+
                         {acc.status !== 'ACTIVE' ? (
                           <Button
                             variant="success"
@@ -1949,7 +1982,6 @@ export default function AccommodationsPage() {
                   </div>
                 </div>
 
-                {/* PANEL HẠNG PHÒNG, PHÒNG CỤ THỂ, COMBO GIỜ / QUA ĐÊM / NGÀY & ẢNH PHÒNG */}
                 {isExpanded && (
                   <div className="space-y-4 border-t border-teal-100 bg-teal-50/35 p-4 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1976,7 +2008,6 @@ export default function AccommodationsPage() {
                       </Button>
                     </div>
 
-                    {/* Form Thêm Hạng Phòng Mới */}
                     {showAddRoomTypeForm && (
                       <form
                         onSubmit={(e) => handleCreateRoomType(e, acc._id)}
@@ -2245,7 +2276,6 @@ export default function AccommodationsPage() {
                       </form>
                     )}
 
-                    {/* Danh sách các hạng phòng hiện có */}
                     {loadingRoomsAccId === acc._id ? (
                       <div className="rounded-xl bg-white p-6 text-center text-sm text-slate-400">
                         Đang tải hạng phòng &amp; loại hình giá...
@@ -2592,7 +2622,6 @@ export default function AccommodationsPage() {
                                         ))}
                                       </div>
 
-                                      {/* Form Thêm / Sửa loại hình */}
                                       {isPanelOpenHere && (
                                         <form
                                           onSubmit={(e) => handleSavePackage(e, acc._id)}

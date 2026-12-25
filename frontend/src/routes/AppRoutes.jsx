@@ -37,6 +37,10 @@ import ProfilePage from '../pages/ProfilePage';
 import NotFound from '../pages/404';
 import BookingPage from '../pages/BookingPage';
 import BookingConfirmPage from '../pages/BookingConfirmPage';
+import PromotionsPage from '../pages/admin/PromotionsPage';
+import VouchersPage from '../pages/admin/VouchersPage';
+import HostPromotionsPage from '../pages/host/HostPromotionsPage';
+import HostVouchersPage from '../pages/host/HostVouchersPage';
 
 
 export default function AppRoutes() {
@@ -81,6 +85,8 @@ export default function AppRoutes() {
           <Route path="bookings" element={<BookingsPage />} />
           <Route path="ratings" element={<RatingsPage />} />
           <Route path="profit" element={<ProfitManagementPage />} />
+          <Route path="promotions" element={<PromotionsPage/>} />
+          <Route path="vouchers" element={<VouchersPage/>} />
         </Route>
       </Route>
 
@@ -91,6 +97,8 @@ export default function AppRoutes() {
         <Route path="bookings" element={<HostBookingsPage />} />
         <Route path="ratings" element={<HostRatingsPage />} />
         <Route path="profit" element={<HostProfitSummaryPage />} />
+          <Route path="promotions" element={<HostPromotionsPage/>} />
+          <Route path="vouchers" element={<HostVouchersPage/>} />
       </Route>
     </Routes>
   );

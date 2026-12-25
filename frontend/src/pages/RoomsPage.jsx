@@ -16,7 +16,13 @@ const FALLBACK_ROOMS = [
     district: 'Cầu Giấy',
     address: 'Ngõ 120 Trần Thái Tông, Cầu Giấy, Hà Nội',
     price: 4200000,
+    originalPrice: 4200000,
+    hasDiscount: false,
+    discountAmount: 0,
+    discountBadge: '',
     priceLabel: '4.200.000 đ / tháng',
+    originalPriceLabel: '',
+    discountAmountLabel: '',
     utilitiesInfo: 'Điện 3.800đ/kWh • Nước 100k/người • Giờ giấc tự do',
     area: 32,
     amenities: ['Điều hòa', 'Wifi', 'Ban công', 'Bãi đỗ xe'],
@@ -83,9 +89,73 @@ function normalizeRoomTypeParam(rawType) {
   return upper || 'ALL';
 }
 
+function computePromotionPricing(rawPrice, promotions = []) {
+  const basePrice = Math.max(0, Number(rawPrice || 0));
+  const list = Array.isArray(promotions) ? promotions : [];
+
+  if (basePrice <= 0 || list.length === 0) {
+    return {
+      originalPrice: basePrice,
+      discountedPrice: basePrice,
+      discountAmount: 0,
+      discountBadge: '',
+    };
+  }
+
+  let running = basePrice;
+  let totalDiscount = 0;
+  const badges = [];
+
+  for (const promo of list) {
+    if (!promo || running <= 0) continue;
+    let d = 0;
+    if (promo.discountType === 'PERCENT') {
+      const pct = Number(promo.discountValue || 0);
+      d = (running * pct) / 100;
+      if (promo.maxDiscountAmount !== null && promo.maxDiscountAmount !== undefined) {
+        d = Math.min(d, Number(promo.maxDiscountAmount));
+      }
+      if (pct > 0) badges.push(`-${pct}%`);
+    } else {
+      d = Number(promo.discountValue || 0);
+      if (d > 0) badges.push(`-${formatVND(d)}`);
+    }
+
+    d = Math.max(0, Math.min(running, Math.round(d)));
+    running -= d;
+    totalDiscount += d;
+  }
+
+  return {
+    originalPrice: basePrice,
+    discountedPrice: Math.max(0, running),
+    discountAmount: totalDiscount,
+    discountBadge: badges[0] || (totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : ''),
+  };
+}
+
 function normalizeRentalRoom(item) {
   const rawType = String(item.category || item.type || 'BOARDING_ROOM').toUpperCase();
   const monthly = Number(item.pricing?.monthlyRent ?? item.price ?? 0);
+  const promoInfo = computePromotionPricing(monthly, item.activePromotions);
+  const serverSummary = item.promotionSummary;
+
+  const discountAmount =
+    promoInfo.discountAmount > 0
+      ? promoInfo.discountAmount
+      : Number(serverSummary?.discountAmount || 0);
+  const hasDiscount = monthly > 0 && discountAmount > 0;
+  const effectivePrice = hasDiscount
+    ? promoInfo.discountedPrice > 0 && promoInfo.discountedPrice < monthly
+      ? promoInfo.discountedPrice
+      : Math.max(0, monthly - discountAmount)
+    : monthly;
+  const discountPercent =
+    Number(serverSummary?.discountPercent || 0) ||
+    (monthly > 0 ? Math.round((discountAmount / monthly) * 100) : 0);
+  const discountBadge =
+    promoInfo.discountBadge || (discountPercent > 0 ? `-${discountPercent}%` : '');
+
   const elec = item.pricing?.electricityPrice
     ? `Điện ${formatVND(item.pricing.electricityPrice)}/kWh`
     : 'Điện thỏa thuận';
@@ -113,8 +183,14 @@ function normalizeRentalRoom(item) {
     ]
       .filter(Boolean)
       .join(', '),
-    price: monthly,
-    priceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : 'Liên hệ giá thuê',
+    price: effectivePrice,
+    originalPrice: monthly,
+    hasDiscount,
+    discountAmount,
+    discountBadge,
+    priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / tháng` : 'Liên hệ giá thuê',
+    originalPriceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : '',
+    discountAmountLabel: hasDiscount ? `Giảm ${formatVND(discountAmount)}` : '',
     utilitiesInfo: `${elec} • ${water} • Không thu cọc online`,
     area: Number(item.specs?.area ?? item.area ?? 25),
     amenities: amenityNames,
@@ -171,7 +247,6 @@ export default function RoomsPage() {
   const [savedIds, setSavedIds] = useState([]);
   const [onlySaved, setOnlySaved] = useState(false);
 
-  // Bộ lọc bên trái chuyên cho phòng trọ
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [rentMin, setRentMin] = useState(MIN_RENT);
   const [rentMax, setRentMax] = useState(MAX_RENT);
@@ -496,7 +571,6 @@ export default function RoomsPage() {
           )}
         </div>
 
-        {/* Ngân sách thuê/tháng - 1 thanh dual-range */}
         <div className="border-b border-slate-200 px-4 py-4">
           <p className="text-sm font-bold text-slate-900">Ngân sách thuê (mỗi tháng)</p>
           <p className="mt-1 text-xs font-medium text-slate-600">
@@ -544,7 +618,6 @@ export default function RoomsPage() {
           </div>
         </div>
 
-        {/* Bộ lọc phổ biến phòng trọ */}
         <div className="border-b border-slate-200 px-4 py-4">
           <p className="mb-3 text-sm font-bold text-slate-900">Tiêu chí phổ biến</p>
           <div className="space-y-2.5">
@@ -571,7 +644,6 @@ export default function RoomsPage() {
           </div>
         </div>
 
-        {/* Bộ lọc thông minh */}
         <div className="px-4 py-4">
           <div className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Sparkles size={15} className="text-teal-600" />
@@ -606,8 +678,7 @@ export default function RoomsPage() {
         ))}
       </div>
 
-      {/* Thanh tìm kiếm ghim trên màn hình */}
-      <section className=" border-b border-slate-200/80 bg-gradient-to-r from-slate-900 via-teal-900 to-teal-700 py-3 text-white shadow-md backdrop-blur">
+      <section className="border-b border-slate-200/80 bg-gradient-to-r from-slate-900 via-teal-900 to-teal-700 py-3 text-white shadow-md backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-2xl border border-slate-100 bg-white p-3 text-slate-800 shadow-lg sm:p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
@@ -682,10 +753,7 @@ export default function RoomsPage() {
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <div
-            className="hidden lg:col-span-3 lg:block"
-            style={{ height: 'stretch' }}
-          >
+          <div className="hidden lg:col-span-3 lg:block" style={{ height: 'stretch' }}>
             {sidebarContent}
           </div>
 
@@ -811,9 +879,18 @@ export default function RoomsPage() {
                                 ATB LAND
                               </div>
                             )}
-                            <span className="absolute left-2.5 top-2.5 rounded-lg bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">
-                              {item.typeLabel}
-                            </span>
+
+                            <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+                              <span className="rounded-lg bg-slate-900/80 px-2 py-0.5 text-[11px] font-bold text-white">
+                                {item.typeLabel}
+                              </span>
+                              {item.hasDiscount && item.discountBadge && (
+                                <span className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                                  Ưu đãi {item.discountBadge}
+                                </span>
+                              )}
+                            </div>
+
                             <button
                               type="button"
                               onClick={(e) => toggleSaved(item, e)}
@@ -860,17 +937,31 @@ export default function RoomsPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3.5 py-2.5">
-                          <span className="text-xs font-bold text-red-700 sm:text-sm">
-                            {item.priceLabel}
-                          </span>
+                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-red-700 sm:text-sm">
+                              {item.priceLabel}
+                            </div>
+                            {item.hasDiscount && item.originalPriceLabel && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="truncate font-medium text-slate-400 line-through">
+                                  {item.originalPriceLabel}
+                                </span>
+                                {item.discountAmountLabel && (
+                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                    {item.discountAmountLabel}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               goToRoomDetail(item);
                             }}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
                           >
                             Xem chi tiết →
                           </button>

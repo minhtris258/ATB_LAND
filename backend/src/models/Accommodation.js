@@ -5,6 +5,7 @@ const accommodationSchema = new mongoose.Schema(
     hostId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true },
+    isFeaturedHome: { type: Boolean, default: false, index: true },
     category: {
       type: String,
       enum: ['HOTEL', 'RESORT', 'HOMESTAY','VILLA'],

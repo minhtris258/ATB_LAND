@@ -58,6 +58,7 @@ function getDateOffset(days) {
   d.setDate(d.getDate() + days);
   return toLocalDateStr(d);
 }
+
 function isVideoMedia(itemOrUrl = '') {
   if (typeof itemOrUrl === 'object' && itemOrUrl !== null) {
     if (itemOrUrl.type === 'video') return true;
@@ -66,6 +67,64 @@ function isVideoMedia(itemOrUrl = '') {
   const url = String(itemOrUrl || '');
   return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(url) || url.includes('/video/upload/');
 }
+
+function computePromotionPricing(rawPrice, promotions = []) {
+  const basePrice = Math.max(0, Number(rawPrice || 0));
+  const list = Array.isArray(promotions) ? promotions : [];
+
+  if (basePrice <= 0 || list.length === 0) {
+    return {
+      originalPrice: basePrice,
+      discountedPrice: basePrice,
+      discountAmount: 0,
+      discountBadge: '',
+      promoName: '',
+    };
+  }
+
+  let running = basePrice;
+  let totalDiscount = 0;
+  const badges = [];
+
+  for (const promo of list) {
+    if (!promo || running <= 0) continue;
+    let d = 0;
+    if (promo.discountType === 'PERCENT') {
+      const pct = Number(promo.discountValue || 0);
+      d = (running * pct) / 100;
+      if (promo.maxDiscountAmount !== null && promo.maxDiscountAmount !== undefined) {
+        d = Math.min(d, Number(promo.maxDiscountAmount));
+      }
+      if (pct > 0) badges.push(`-${pct}%`);
+    } else {
+      d = Number(promo.discountValue || 0);
+      if (d > 0) badges.push(`-${formatVND(d)}`);
+    }
+
+    d = Math.max(0, Math.min(running, Math.round(d)));
+    running -= d;
+    totalDiscount += d;
+  }
+
+  return {
+    originalPrice: basePrice,
+    discountedPrice: Math.max(0, running),
+    discountAmount: totalDiscount,
+    discountBadge: badges[0] || (totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : ''),
+    promoName: list[0]?.name || '',
+  };
+}
+
+async function fetchRentalRoomDetailSafe(idOrSlug, fallbackItem) {
+  const client = api?.rentalRooms;
+  const fn = client?.getById || client?.getDetail || client?.getOne;
+  if (typeof fn === 'function') {
+    const res = await fn.call(client, idOrSlug).catch(() => null);
+    if (res?.data) return res.data;
+  }
+  return fallbackItem;
+}
+
 function normalizeRentalRoom(raw) {
   const visibleMedia = Array.isArray(raw.media)
     ? raw.media.filter((m) => m && m.url && m.isVisible !== false)
@@ -74,17 +133,17 @@ function normalizeRentalRoom(raw) {
   const gallery =
     visibleMedia.length > 0
       ? visibleMedia.map((m, idx) => ({
-        label: m.caption || `${raw.title} (${idx + 1})`,
-        url: m.url,
-        type: m.type || (isVideoMedia(m.url) ? 'video' : 'image'),
-      }))
+          label: m.caption || `${raw.title} (${idx + 1})`,
+          url: m.url,
+          type: m.type || (isVideoMedia(m.url) ? 'video' : 'image'),
+        }))
       : [
-        {
-          label: raw.title || 'Phòng trọ & Căn hộ',
-          url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-          type: 'image',
-        },
-      ];
+          {
+            label: raw.title || 'Phòng trọ & Căn hộ',
+            url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
+            type: 'image',
+          },
+        ];
 
   const hostObj = typeof raw.hostId === 'object' ? raw.hostId : null;
   const hostDisplayName = hostObj
@@ -93,7 +152,6 @@ function normalizeRentalRoom(raw) {
 
   const cat = String(raw.category || 'BOARDING_ROOM').toUpperCase();
 
-  // Hỗ trợ cả định dạng GeoJSON coordinates [lng, lat] lẫn lat/lng trực tiếp
   const geoCoords = Array.isArray(raw?.location?.geo?.coordinates)
     ? raw.location.geo.coordinates
     : Array.isArray(raw?.location?.coordinates)
@@ -107,6 +165,25 @@ function normalizeRentalRoom(raw) {
     geoCoords && geoCoords.length >= 2
       ? Number(geoCoords[1])
       : (raw?.location?.lat ?? raw?.location?.latitude ?? null);
+
+  const originalRent = Number(raw.pricing?.monthlyRent || 0);
+  const promoInfo = computePromotionPricing(originalRent, raw.activePromotions);
+  const serverSummary = raw.promotionSummary;
+  const discountAmount =
+    promoInfo.discountAmount > 0
+      ? promoInfo.discountAmount
+      : Number(serverSummary?.discountAmount || 0);
+  const hasDiscount = originalRent > 0 && discountAmount > 0;
+  const monthlyRent = hasDiscount
+    ? promoInfo.discountedPrice > 0 && promoInfo.discountedPrice < originalRent
+      ? promoInfo.discountedPrice
+      : Math.max(0, originalRent - discountAmount)
+    : originalRent;
+  const discountPercent =
+    Number(serverSummary?.discountPercent || 0) ||
+    (originalRent > 0 ? Math.round((discountAmount / originalRent) * 100) : 0);
+  const discountBadge =
+    promoInfo.discountBadge || (discountPercent > 0 ? `-${discountPercent}%` : '');
 
   return {
     id: String(raw._id),
@@ -126,7 +203,12 @@ function normalizeRentalRoom(raw) {
       .join(', '),
     latitude,
     longitude,
-    monthlyRent: Number(raw.pricing?.monthlyRent || 0),
+    monthlyRent,
+    originalRent,
+    hasDiscount,
+    discountAmount,
+    discountBadge,
+    promoName: promoInfo.promoName,
     electricityPrice: raw.pricing?.electricityPrice
       ? `${formatVND(raw.pricing.electricityPrice)}/kWh`
       : 'Theo thỏa thuận',
@@ -165,7 +247,6 @@ export default function RentalRoomDetailPage() {
   const [savingFavorite, setSavingFavorite] = useState(false);
   const [toasts, setToasts] = useState([]);
 
-
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
@@ -198,7 +279,21 @@ export default function RentalRoomDetailPage() {
           rawList.find((x) => String(x.slug) === String(slug) || String(x._id) === String(slug)) ||
           rawList[0];
 
-        setActiveItem(matched ? normalizeRentalRoom(matched) : null);
+        const detailData = matched?._id
+          ? await fetchRentalRoomDetailSafe(matched._id, matched)
+          : matched;
+        if (cancelled) return;
+
+        const detailRaw = detailData
+          ? {
+              ...matched,
+              ...detailData,
+              activePromotions:
+                detailData?.activePromotions || matched?.activePromotions || [],
+            }
+          : null;
+
+        setActiveItem(detailRaw ? normalizeRentalRoom(detailRaw) : null);
         setOtherRooms(rawList.map(normalizeRentalRoom));
         setPhotoIndex(0);
         setLightboxOpen(false);
@@ -231,7 +326,6 @@ export default function RentalRoomDetailPage() {
   const safePhotoIndex = Math.max(0, Math.min(photoIndex, Math.max(0, gallery.length - 1)));
   const currentPhoto = gallery[safePhotoIndex] || gallery[0];
 
-  // Điều khiển bàn phím & khóa cuộn nền khi mở modal phóng to ảnh
   useEffect(() => {
     if (!lightboxOpen) {
       setLightboxZoomed(false);
@@ -326,15 +420,15 @@ export default function RentalRoomDetailPage() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${t.isError ? 'border-rose-500' : 'border-emerald-500'
-              }`}
+            className={`pointer-events-auto rounded-2xl border-l-4 bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl sm:text-sm ${
+              t.isError ? 'border-rose-500' : 'border-emerald-500'
+            }`}
           >
             {t.message}
           </div>
         ))}
       </div>
 
-      {/* MODAL PHÓNG TO ẢNH (LIGHTBOX) */}
       {lightboxOpen && currentPhoto && (
         <div
           role="dialog"
@@ -343,7 +437,6 @@ export default function RentalRoomDetailPage() {
           onClick={() => setLightboxOpen(false)}
           className="fixed inset-0 z-50 flex flex-col bg-slate-950/55 text-white backdrop-blur-xs"
         >
-          {/* Thanh điều khiển trên cùng */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6"
@@ -380,7 +473,6 @@ export default function RentalRoomDetailPage() {
             </div>
           </div>
 
-          {/* Khu vực hiển thị ảnh lớn ở giữa */}
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-8">
             {gallery.length > 1 && (
               <button
@@ -415,10 +507,11 @@ export default function RentalRoomDetailPage() {
                   e.stopPropagation();
                   setLightboxZoomed((z) => !z);
                 }}
-                className={`rounded-xl object-contain shadow-2xl transition-transform duration-300 select-none ${lightboxZoomed
-                  ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
-                  : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
-                  }`}
+                className={`select-none rounded-xl object-contain shadow-2xl transition-transform duration-300 ${
+                  lightboxZoomed
+                    ? 'max-h-none max-w-none scale-125 cursor-zoom-out sm:scale-150'
+                    : 'max-h-[74vh] max-w-[92vw] cursor-zoom-in'
+                }`}
               />
             )}
 
@@ -438,7 +531,6 @@ export default function RentalRoomDetailPage() {
             )}
           </div>
 
-          {/* Dải thumbnail chọn nhanh bên dưới */}
           {gallery.length > 1 && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -452,10 +544,11 @@ export default function RentalRoomDetailPage() {
                     setPhotoIndex(idx);
                     setLightboxZoomed(false);
                   }}
-                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${idx === safePhotoIndex
-                    ? 'scale-105 border-teal-400 opacity-100'
-                    : 'border-transparent opacity-55 hover:opacity-90'
-                    }`}
+                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                    idx === safePhotoIndex
+                      ? 'scale-105 border-teal-400 opacity-100'
+                      : 'border-transparent opacity-55 hover:opacity-90'
+                  }`}
                 >
                   {isVideoMedia(g) ? (
                     <video
@@ -598,7 +691,13 @@ export default function RentalRoomDetailPage() {
                   <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
                     ✓ Xác thực chính chủ
                   </span>
+                  {activeItem.hasDiscount && activeItem.discountBadge && (
+                    <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-extrabold text-rose-700">
+                      Ưu đãi {activeItem.discountBadge}
+                    </span>
+                  )}
                 </div>
+
                 <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
                   <div className="text-sm font-extrabold text-slate-900">
                     Chi phí &amp; quy định thuê phòng trọ
@@ -609,6 +708,16 @@ export default function RentalRoomDetailPage() {
                       <div className="mt-0.5 text-sm font-extrabold text-red-700">
                         {formatVND(activeItem.monthlyRent)}/tháng
                       </div>
+                      {activeItem.hasDiscount && activeItem.originalRent > 0 && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-slate-400 line-through">
+                            {formatVND(activeItem.originalRent)}/tháng
+                          </span>
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-bold text-emerald-700">
+                            Giảm {formatVND(activeItem.discountAmount)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="rounded-xl border border-slate-200 bg-white p-3">
                       <div className="text-slate-500">Điện / Nước</div>
@@ -643,7 +752,6 @@ export default function RentalRoomDetailPage() {
                       ))}
                   </div>
                 </div>
-
 
                 {activeItem.amenities?.length > 0 && (
                   <div>
@@ -680,6 +788,16 @@ export default function RentalRoomDetailPage() {
                         {formatVND(activeItem.monthlyRent)}
                         <span className="text-xs font-medium text-slate-500">/tháng</span>
                       </div>
+                      {activeItem.hasDiscount && activeItem.originalRent > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="font-medium text-slate-400 line-through">
+                            {formatVND(activeItem.originalRent)}/tháng
+                          </span>
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            {activeItem.discountBadge}
+                          </span>
+                        </div>
+                      )}
                       <div className="mt-0.5 text-xs text-slate-500">
                         Điện {activeItem.electricityPrice} • Nước {activeItem.waterPrice}
                       </div>
@@ -749,6 +867,11 @@ export default function RentalRoomDetailPage() {
                         <strong className="text-teal-700">
                           {formatVND(activeItem.monthlyRent)}/tháng
                         </strong>
+                        {activeItem.hasDiscount && activeItem.originalRent > 0 && (
+                          <span className="ml-1.5 text-slate-400 line-through">
+                            {formatVND(activeItem.originalRent)}/tháng
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -760,8 +883,6 @@ export default function RentalRoomDetailPage() {
                       {submitting ? 'Đang gửi lịch hẹn...' : 'Đặt lịch hẹn xem phòng'}
                     </button>
                   </form>
-
-                  
                 </div>
               </div>
             </div>
@@ -781,15 +902,27 @@ export default function RentalRoomDetailPage() {
                 onClick={() => navigate(`/rental-rooms/${room.slug || room.id}`)}
                 className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
               >
-                <img
-                  src={room.gallery?.[0]?.url || room.fallbackImage}
-                  alt={room.title}
-                  className="aspect-[16/10] w-full object-cover"
-                />
+                <div className="relative">
+                  <img
+                    src={room.gallery?.[0]?.url || room.fallbackImage}
+                    alt={room.title}
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                  {room.hasDiscount && room.discountBadge && (
+                    <span className="absolute left-2.5 top-2.5 rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                      Ưu đãi {room.discountBadge}
+                    </span>
+                  )}
+                </div>
                 <div className="p-4">
                   <div className="text-sm font-extrabold text-red-700">
                     {formatVND(room.monthlyRent)}/tháng
                   </div>
+                  {room.hasDiscount && room.originalRent > 0 && (
+                    <div className="text-[11px] font-medium text-slate-400 line-through">
+                      {formatVND(room.originalRent)}/tháng
+                    </div>
+                  )}
                   <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">
                     {room.title}
                   </h3>
