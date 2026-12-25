@@ -23,6 +23,12 @@ const PRIORITY_CITY_ORDER = [
 const FALLBACK_CITY_IMAGE =
   'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=800&q=80';
 
+const FALLBACK_STAY_IMAGE =
+  'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80';
+
+const FALLBACK_ROOM_IMAGE =
+  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80';
+
 const ACCOMMODATION_CATEGORY_LABELS = {
   HOMESTAY: 'Homestay',
   HOTEL: 'Khách sạn',
@@ -50,6 +56,44 @@ const STAY_SUBTYPE_TABS = [
   { key: 'HOMESTAY', label: 'Homestay' },
   { key: 'RESORT', label: 'Resort' },
 ];
+
+const FLASH_SALE_DISCOUNT_OPTIONS = [
+  { value: 'ALL', label: 'Mọi mức giảm' },
+  { value: '15', label: 'Giảm ≥ 15%' },
+  { value: '30', label: 'Giảm ≥ 30%' },
+  { value: '50', label: 'Giảm ≥ 50%' },
+];
+
+function isVideoUrl(url = '', type = '') {
+  if (type === 'video') return true;
+  const clean = String(url || '');
+  return /\.(mp4|mov|webm|mkv|avi)(\?|$)/i.test(clean) || clean.includes('/video/upload/');
+}
+
+function getMediaPosterUrl(url = '', type = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  if (!isVideoUrl(clean, type)) return clean;
+
+  if (clean.includes('/video/upload/')) {
+    const [base, query] = clean.split('?');
+    const withFrame = base.replace('/video/upload/', '/video/upload/so_1/');
+    const asJpg = /\.(mp4|mov|webm|mkv|avi)$/i.test(withFrame)
+      ? withFrame.replace(/\.(mp4|mov|webm|mkv|avi)$/i, '.jpg')
+      : `${withFrame}.jpg`;
+    return query ? `${asJpg}?${query}` : asJpg;
+  }
+
+  return '';
+}
+
+function normalizeGeoText(val = '') {
+  return String(val)
+    .toLowerCase()
+    .replace(/^(thành phố|tp\.?|tỉnh|quận|huyện|thị xã|phường|xã|thị trấn|đặc khu)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function formatCheckInLabel(rawCode) {
   if (!rawCode) return '';
@@ -90,11 +134,8 @@ function extractCheckInInfo(raw = {}) {
 }
 
 function getCityPriorityRank(name = '') {
-  const clean = String(name)
-    .replace(/^(Thành phố|Tỉnh)\s+/i, '')
-    .trim()
-    .toLowerCase();
-  const idx = PRIORITY_CITY_ORDER.findIndex((p) => clean.includes(p.toLowerCase()));
+  const clean = normalizeGeoText(name);
+  const idx = PRIORITY_CITY_ORDER.findIndex((p) => clean.includes(normalizeGeoText(p)));
   return idx === -1 ? 999 : idx;
 }
 
@@ -222,6 +263,27 @@ function computePromotionPricing(rawPrice, promotions = []) {
   };
 }
 
+function normalizeMediaList(media, fallbackTitle, fallbackUrl) {
+  if (!Array.isArray(media) || media.length === 0) {
+    return [{ url: fallbackUrl, type: 'image', posterUrl: fallbackUrl, caption: fallbackTitle }];
+  }
+  const normalized = media
+    .filter((m) => m?.url && m.isVisible !== false)
+    .map((m) => {
+      const type = m.type || (isVideoUrl(m.url) ? 'video' : 'image');
+      return {
+        url: m.url,
+        type,
+        posterUrl: getMediaPosterUrl(m.url, type) || fallbackUrl,
+        caption: m.caption || fallbackTitle,
+      };
+    });
+
+  return normalized.length > 0
+    ? normalized
+    : [{ url: fallbackUrl, type: 'image', posterUrl: fallbackUrl, caption: fallbackTitle }];
+}
+
 function normalizeAccommodation(item) {
   const rawPrice = Number(item.pricing?.minNightlyPrice || item.minPackagePrice || 0);
   const promoInfo = computePromotionPricing(rawPrice, item.activePromotions);
@@ -260,6 +322,7 @@ function normalizeAccommodation(item) {
     isFeaturedHome: Boolean(item.isFeaturedHome),
     title: item.title || 'Cơ sở lưu trú',
     city: item.location?.city || '',
+    ward: item.location?.ward || '',
     district: item.location?.district || item.location?.ward || '',
     address: [
       item.location?.addressDetail,
@@ -279,20 +342,11 @@ function normalizeAccommodation(item) {
     priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / đêm` : 'Liên hệ giá phòng',
     originalPriceLabel: rawPrice > 0 ? `${formatVND(rawPrice)} / đêm` : '',
     area: Number(item.specs?.area || 30),
+    maxGuestsCapacity: Number(item.maxGuestsCapacity || 0),
     stars: Number(item.specs?.starRating || 4),
     amenities: amenityNames,
-    images:
-      Array.isArray(item.media) && item.media.length > 0
-        ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
-        : [
-            {
-              url: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+    images: normalizeMediaList(item.media, item.title, FALLBACK_STAY_IMAGE),
+    fallbackImage: FALLBACK_STAY_IMAGE,
     description: item.description || 'Cơ sở lưu trú được cập nhật trực tiếp trên hệ thống ATB LAND.',
   };
 }
@@ -333,6 +387,7 @@ function normalizeRentalRoom(item) {
     rentalCategory: item.category || 'BOARDING_ROOM',
     title: item.title || 'Phòng trọ & Căn hộ',
     city: item.location?.city || '',
+    ward: item.location?.ward || '',
     district: item.location?.district || item.location?.ward || '',
     address: [
       item.location?.addressDetail,
@@ -352,19 +407,10 @@ function normalizeRentalRoom(item) {
     priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / tháng` : 'Liên hệ giá thuê',
     originalPriceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : '',
     area: Number(item.specs?.area || 25),
+    maxGuestsCapacity: Number(item.maxGuestsCapacity || item.specs?.maxOccupants || 2),
     amenities: amenityNames,
-    images:
-      Array.isArray(item.media) && item.media.length > 0
-        ? item.media.map((m) => ({
-            url: m.url,
-            caption: m.caption || item.title,
-          }))
-        : [
-            {
-              url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
-              caption: item.title,
-            },
-          ],
+    images: normalizeMediaList(item.media, item.title, FALLBACK_ROOM_IMAGE),
+    fallbackImage: FALLBACK_ROOM_IMAGE,
     description: item.description || 'Phòng trọ & căn hộ cho thuê dài hạn trên hệ thống ATB LAND.',
   };
 }
@@ -390,12 +436,18 @@ export default function Home() {
   const [checkInFilter, setCheckInFilter] = useState('ALL');
   const [city, setCity] = useState('ALL');
   const [district, setDistrict] = useState('ALL');
+  const [checkInDate, setCheckInDate] = useState('');
+  const [checkOutDate, setCheckOutDate] = useState('');
+  const [guests, setGuests] = useState('ALL');
   const [priceRange, setPriceRange] = useState('ALL');
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [sortBy, setSortBy] = useState('featured');
   const [savedIds, setSavedIds] = useState([]);
   const [savingId, setSavingId] = useState('');
   const [onlySaved, setOnlySaved] = useState(false);
+  const [flashSaleOnly, setFlashSaleOnly] = useState(false);
+  const [minDiscountPercent, setMinDiscountPercent] = useState('ALL');
+  const [brokenMediaIds, setBrokenMediaIds] = useState({});
   const [toasts, setToasts] = useState([]);
 
   const [showAllFeaturedCities, setShowAllFeaturedCities] = useState(false);
@@ -470,15 +522,20 @@ export default function Home() {
   }, []);
 
   const flashSaleListings = useMemo(() => {
+    const minPct = minDiscountPercent === 'ALL' ? 0 : Number(minDiscountPercent);
     return [...listings]
-      .filter((item) => item.hasDiscount && item.originalPrice > 0)
+      .filter((item) => {
+        if (!item.hasDiscount || item.originalPrice <= 0) return false;
+        if (minPct > 0 && Number(item.discountPercent || 0) < minPct) return false;
+        return true;
+      })
       .sort((a, b) => {
         const pctA = a.discountPercent || a.discountAmount / a.originalPrice;
         const pctB = b.discountPercent || b.discountAmount / b.originalPrice;
         return pctB - pctA || b.discountAmount - a.discountAmount;
       })
       .slice(0, 8);
-  }, [listings]);
+  }, [listings, minDiscountPercent]);
 
   const recommendedAccommodations = useMemo(() => {
     const staysOnly = listings.filter((item) => item.entityType === 'ACCOMMODATION');
@@ -543,12 +600,13 @@ export default function Home() {
   }, [featuredCitiesAll, showAllFeaturedCities, cityInitialLimit]);
 
   const availableDistricts = useMemo(() => {
+    const normCity = normalizeGeoText(city);
     const fromListings = listings
       .filter(
         (item) =>
-          city === 'ALL' || String(item.city || '').toLowerCase().includes(city.toLowerCase())
+          city === 'ALL' || normalizeGeoText(item.city).includes(normCity)
       )
-      .map((item) => item.district)
+      .flatMap((item) => [item.ward, item.district])
       .filter(Boolean);
 
     const rawList = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
@@ -558,16 +616,16 @@ export default function Home() {
         : rawList.filter((loc) =>
             [loc.Name, loc.FullName]
               .filter(Boolean)
-              .some((n) => String(n).toLowerCase().includes(city.toLowerCase()))
+              .some((n) => normalizeGeoText(n).includes(normCity))
           );
 
     const fromLocales = matchedLocales.flatMap((loc) => {
-      const subItems = Array.isArray(loc.Districts)
-        ? loc.Districts
-        : Array.isArray(loc.Wards)
-          ? loc.Wards
+      const subItems = Array.isArray(loc.Wards)
+        ? loc.Wards
+        : Array.isArray(loc.Districts)
+          ? loc.Districts
           : [];
-      return subItems.map((d) => d.Name || d.FullName).filter(Boolean);
+      return subItems.map((d) => d.FullName || d.Name).filter(Boolean);
     });
 
     return Array.from(new Set([...fromListings, ...fromLocales]));
@@ -576,10 +634,10 @@ export default function Home() {
   const cityCounts = useMemo(() => {
     const counts = {};
     for (const item of listings) {
-      const itemCity = String(item.city || '').toLowerCase();
+      const itemCity = normalizeGeoText(item.city);
       if (!itemCity) continue;
       for (const fc of featuredCitiesAll) {
-        const shortName = fc.name.replace(/^(Thành phố|Tỉnh)\s+/i, '').toLowerCase();
+        const shortName = normalizeGeoText(fc.name);
         if (itemCity.includes(shortName)) {
           counts[fc.name] = (counts[fc.name] || 0) + 1;
         }
@@ -589,7 +647,8 @@ export default function Home() {
   }, [listings, featuredCitiesAll]);
 
   const handleCityChange = (e) => {
-    setCity(e.target.value);
+    const nextVal = typeof e === 'string' ? e : e?.target?.value ?? 'ALL';
+    setCity(nextVal);
     setDistrict('ALL');
   };
 
@@ -646,9 +705,14 @@ export default function Home() {
     setCheckInFilter('ALL');
     setCity('ALL');
     setDistrict('ALL');
+    setCheckInDate('');
+    setCheckOutDate('');
+    setGuests('ALL');
     setPriceRange('ALL');
     setSelectedAmenities([]);
     setOnlySaved(false);
+    setFlashSaleOnly(false);
+    setMinDiscountPercent('ALL');
     setSortBy('featured');
   };
 
@@ -661,12 +725,31 @@ export default function Home() {
 
   const filteredListings = useMemo(() => {
     const q = keyword.trim().toLowerCase();
+    const minGuests = Number(guests || 0);
+    const normCity = normalizeGeoText(city);
+    const normDistrict = normalizeGeoText(district);
+    const minPct = minDiscountPercent === 'ALL' ? 0 : Number(minDiscountPercent);
+
     const list = listings.filter((item) => {
       if (category !== 'ALL' && item.category !== category) return false;
-      if (city !== 'ALL' && !String(item.city || '').toLowerCase().includes(city.toLowerCase())) {
+      if (flashSaleOnly && !item.hasDiscount) return false;
+      if (minPct > 0 && (!item.hasDiscount || Number(item.discountPercent || 0) < minPct)) {
         return false;
       }
-      if (district !== 'ALL' && item.district !== district) return false;
+      if (city !== 'ALL' && !normalizeGeoText(item.city).includes(normCity)) {
+        return false;
+      }
+      if (district !== 'ALL') {
+        const hay = [item.ward, item.district, item.address]
+          .filter(Boolean)
+          .map(normalizeGeoText)
+          .join(' | ');
+        if (!hay.includes(normDistrict)) return false;
+      }
+      if (guests !== 'ALL' && minGuests > 0) {
+        const cap = Number(item.maxGuestsCapacity || 0);
+        if (cap > 0 && cap < minGuests) return false;
+      }
       if (!matchPriceRange(item.price, priceRange)) return false;
       if (onlySaved && !savedIds.includes(item.id)) return false;
       if (
@@ -685,6 +768,7 @@ export default function Home() {
           item.title,
           item.address,
           item.city,
+          item.ward,
           item.district,
           item.id,
           item.description,
@@ -704,8 +788,11 @@ export default function Home() {
   }, [
     listings,
     category,
+    flashSaleOnly,
+    minDiscountPercent,
     city,
     district,
+    guests,
     priceRange,
     onlySaved,
     savedIds,
@@ -769,8 +856,11 @@ export default function Home() {
     category,
     staySubType,
     checkInFilter,
+    flashSaleOnly,
+    minDiscountPercent,
     city,
     district,
+    guests,
     priceRange,
     selectedAmenities,
     onlySaved,
@@ -794,14 +884,35 @@ export default function Home() {
     navigate(getDetailRoute(item));
   };
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
+  const handleSearchSubmit = (e, payload) => {
+    e?.preventDefault?.();
+    if (payload && typeof payload === 'object') {
+      if (payload.city !== undefined) setCity(payload.city || 'ALL');
+      if (payload.district !== undefined) setDistrict(payload.district || 'ALL');
+      if (payload.checkInDate !== undefined) setCheckInDate(payload.checkInDate || '');
+      if (payload.checkOutDate !== undefined) setCheckOutDate(payload.checkOutDate || '');
+      if (payload.guests !== undefined) setGuests(String(payload.guests || 'ALL'));
+      if (Array.isArray(payload.amenities)) setSelectedAmenities(payload.amenities);
+    }
     document.getElementById('danh-sach-cho-o')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const markMediaBroken = (key) => {
+    setBrokenMediaIds((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   };
 
   const renderCard = (item) => {
     const isSaved = savedIds.includes(item.id);
-    const cover = item.images?.[0]?.url || 'https://placehold.co/800x500?text=ATB+LAND';
+    const firstMedia = item.images?.[0];
+    const mediaKey = `${item.id}-0`;
+    const isBroken = Boolean(brokenMediaIds[mediaKey]);
+    const isVideo = firstMedia?.type === 'video' || isVideoUrl(firstMedia?.url, firstMedia?.type);
+    const resolvedSrc = isBroken
+      ? item.fallbackImage
+      : isVideo
+        ? firstMedia?.posterUrl || item.fallbackImage
+        : firstMedia?.url || item.fallbackImage;
+
     const isAccommodation = item.entityType === 'ACCOMMODATION';
     const primaryCheckIn = item.checkInTypes?.[0];
 
@@ -814,9 +925,10 @@ export default function Home() {
         <div>
           <div className="relative h-40 overflow-hidden bg-slate-100 sm:h-44 lg:h-48">
             <img
-              src={cover}
+              src={resolvedSrc}
               alt={item.title}
               loading="lazy"
+              onError={() => markMediaBroken(mediaKey)}
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
 
@@ -834,7 +946,6 @@ export default function Home() {
                   {primaryCheckIn}
                 </span>
               )}
-              
             </div>
 
             <button
@@ -943,6 +1054,12 @@ export default function Home() {
         district={district}
         onDistrictChange={setDistrict}
         availableDistricts={availableDistricts}
+        checkInDate={checkInDate}
+        onCheckInDateChange={setCheckInDate}
+        checkOutDate={checkOutDate}
+        onCheckOutDateChange={setCheckOutDate}
+        guests={guests}
+        onGuestsChange={setGuests}
         priceRange={priceRange}
         onPriceRangeChange={setPriceRange}
         selectedAmenities={selectedAmenities}
@@ -1060,12 +1177,31 @@ export default function Home() {
         {/* 1. ƯU ĐÃI CHỚP NHOÁNG */}
         {!loading && flashSaleListings.length > 0 && (
           <section id="uu-dai-chop-nhoang" className="scroll-mt-20 sm:scroll-mt-24">
-            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-rose-500/25 pb-3.5 sm:flex-row sm:items-end">
+            <div className="mb-5 flex flex-col justify-between gap-3 border-b-2 border-rose-500/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                <span className="inline-block rounded-lg bg-rose-100 px-2.5 py-2 text-3xl font-bold uppercase tracking-wider text-rose-700 sm:text-xs">
+                <span className="inline-block rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-rose-700">
                   ⚡ Flash Sale • Ưu Đãi Cho Khách Hàng
                 </span>
-                
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {FLASH_SALE_DISCOUNT_OPTIONS.map((opt) => {
+                  const active = minDiscountPercent === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setMinDiscountPercent(opt.value)}
+                      className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? 'border-rose-600 bg-rose-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-rose-400 hover:text-rose-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1080,7 +1216,6 @@ export default function Home() {
           <section id="goi-y-luu-tru" className="scroll-mt-20 sm:scroll-mt-24">
             <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                
                 <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                   Gợi ý cho bạn • Lưu trú theo đêm
                 </h2>
@@ -1108,7 +1243,6 @@ export default function Home() {
           <section id="goi-y-phong-tro" className="scroll-mt-20 sm:scroll-mt-24">
             <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                
                 <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                   Gợi ý cho bạn • Phòng trọ &amp; Căn hộ
                 </h2>
@@ -1143,6 +1277,18 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setFlashSaleOnly((prev) => !prev)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:px-3.5 sm:text-sm ${
+                flashSaleOnly
+                  ? 'border-rose-600 bg-rose-600 text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-300 hover:bg-rose-50'
+              }`}
+            >
+              <span>⚡ Flash Sale</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setOnlySaved((prev) => !prev)}

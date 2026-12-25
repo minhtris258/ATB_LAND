@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -149,9 +150,34 @@ export default function SearchFilterForm({
   onResetFilters,
   onSearchSubmit,
   showAmenities = true,
+  stickyTopOffset = 64,
+  enableSticky = true,
 }) {
-  const wrapperRef = useRef(null);
+  const sentinelRef = useRef(null);
+  const inlineFormRef = useRef(null);
+  const stickyFormRef = useRef(null);
+  const popoverRef = useRef(null);
+  const wasStuckRef = useRef(false);
+
+  const inlineCityRef = useRef(null);
+  const inlineWardRef = useRef(null);
+  const inlineDateRef = useRef(null);
+  const inlineGuestRef = useRef(null);
+
+  const stickyCityRef = useRef(null);
+  const stickyWardRef = useRef(null);
+  const stickyDateRef = useRef(null);
+  const stickyGuestRef = useRef(null);
+
+  const [headerState, setHeaderState] = useState({
+    hidden: false,
+    height: stickyTopOffset,
+  });
+  const [modalOpen, setModalOpen] = useState(false);
+  const [isStuck, setIsStuck] = useState(false);
+  const [formHeight, setFormHeight] = useState(60);
   const [activeTab, setActiveTab] = useState(null); // 'CITY' | 'WARD' | 'DATE' | 'GUEST' | null
+  const [coords, setCoords] = useState({ top: 0, left: 0, width: 360 });
 
   const [internalCity, setInternalCity] = useState(city || 'ALL');
   const [internalDistrict, setInternalDistrict] = useState(district || 'ALL');
@@ -187,6 +213,8 @@ export default function SearchFilterForm({
     guests !== undefined && guests !== 'ALL' && guests !== ''
       ? Math.max(1, Number(guests))
       : internalGuests;
+
+  const activeStickyTop = headerState.hidden ? 0 : headerState.height;
 
   const setCityValue = (val) => {
     if (typeof onCityChange === 'function') {
@@ -252,6 +280,29 @@ export default function SearchFilterForm({
     };
   }, [showAmenities, amenitiesList]);
 
+  useEffect(() => {
+    const onHeaderVisibility = (e) => {
+      const { hidden, height } = e.detail || {};
+      setHeaderState({
+        hidden: Boolean(hidden),
+        height: Number(height) > 0 ? Number(height) : stickyTopOffset,
+      });
+    };
+    const onModalVisibility = (e) => {
+      const isOpen = Boolean(e?.detail?.open);
+      setModalOpen(isOpen);
+      if (isOpen) {
+        setActiveTab(null);
+      }
+    };
+    window.addEventListener('atb:header-visibility', onHeaderVisibility);
+    window.addEventListener('atb:modal-visibility', onModalVisibility);
+    return () => {
+      window.removeEventListener('atb:header-visibility', onHeaderVisibility);
+      window.removeEventListener('atb:modal-visibility', onModalVisibility);
+    };
+  }, [stickyTopOffset]);
+
   const amenityOptions = useMemo(() => {
     if (Array.isArray(amenitiesList) && amenitiesList.length > 0) {
       return amenitiesList.map((item) =>
@@ -274,8 +325,108 @@ export default function SearchFilterForm({
   const hiddenAmenitiesCount = Math.max(0, amenityOptions.length - INITIAL_VISIBLE_AMENITIES);
 
   useEffect(() => {
+    if (!enableSticky || modalOpen) {
+      wasStuckRef.current = false;
+      setIsStuck(false);
+      return;
+    }
+
+    const measureAndCheck = () => {
+      const formEl = inlineFormRef.current;
+      if (formEl) {
+        const h = formEl.getBoundingClientRect().height;
+        if (h > 0) setFormHeight(h);
+      }
+      const sentinel = sentinelRef.current;
+      if (!sentinel) return;
+
+      const sRect = sentinel.getBoundingClientRect();
+      const enterAt = activeStickyTop - 6;
+      const exitAt = activeStickyTop + 14;
+
+      let nextStuck = wasStuckRef.current;
+      if (!wasStuckRef.current && sRect.top <= enterAt) {
+        nextStuck = true;
+      } else if (wasStuckRef.current && sRect.top >= exitAt) {
+        nextStuck = false;
+      }
+
+      if (nextStuck !== wasStuckRef.current) {
+        wasStuckRef.current = nextStuck;
+        setIsStuck(nextStuck);
+      }
+    };
+
+    measureAndCheck();
+    window.addEventListener('scroll', measureAndCheck, { passive: true });
+    window.addEventListener('resize', measureAndCheck);
+    return () => {
+      window.removeEventListener('scroll', measureAndCheck);
+      window.removeEventListener('resize', measureAndCheck);
+    };
+  }, [enableSticky, modalOpen, activeStickyTop]);
+
+  useLayoutEffect(() => {
+    if (!activeTab || modalOpen) return;
+
+    const refs = isStuck
+      ? {
+          CITY: stickyCityRef,
+          WARD: stickyWardRef,
+          DATE: stickyDateRef,
+          GUEST: stickyGuestRef,
+        }
+      : {
+          CITY: inlineCityRef,
+          WARD: inlineWardRef,
+          DATE: inlineDateRef,
+          GUEST: inlineGuestRef,
+        };
+
+    const formEl = isStuck ? stickyFormRef.current : inlineFormRef.current;
+
+    const updatePosition = () => {
+      const anchor = refs[activeTab]?.current?.getBoundingClientRect();
+      const formRect = formEl?.getBoundingClientRect();
+      if (!anchor) return;
+
+      const vw = window.innerWidth;
+      const desiredWidth =
+        activeTab === 'DATE'
+          ? Math.min(420, vw - 24)
+          : activeTab === 'GUEST'
+            ? Math.min(300, vw - 24)
+            : Math.min(360, Math.max(260, anchor.width), vw - 24);
+
+      let left = anchor.left;
+      if (activeTab === 'DATE') {
+        left = anchor.left + anchor.width / 2 - desiredWidth / 2;
+      } else if (activeTab === 'GUEST') {
+        const rightEdge = formRect ? formRect.right : anchor.right;
+        left = rightEdge - desiredWidth;
+      }
+
+      left = Math.min(Math.max(12, left), vw - desiredWidth - 12);
+      const top = (formRect ? formRect.bottom : anchor.bottom) + 10;
+
+      setCoords({ top, left, width: desiredWidth });
+    };
+
+    updatePosition();
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [activeTab, isStuck, modalOpen, activeStickyTop]);
+
+  useEffect(() => {
     const handleClickOutside = (e) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+      const inInline = inlineFormRef.current?.contains(e.target);
+      const inSticky = stickyFormRef.current?.contains(e.target);
+      const inPopover = popoverRef.current?.contains(e.target);
+      if (!inInline && !inSticky && !inPopover) {
         setActiveTab(null);
       }
     };
@@ -405,15 +556,21 @@ export default function SearchFilterForm({
       : 'Bất cứ phường nào';
   const dateDisplayLabel = formatDateRangeLabel(currentCheckIn, currentCheckOut);
 
-  return (
-    <div ref={wrapperRef} className="relative mx-auto w-full max-w-5xl">
-      {/* Thanh tìm kiếm 4 ô riêng biệt */}
+  const renderPillBar = (isStickyBar) => {
+    const formRef = isStickyBar ? stickyFormRef : inlineFormRef;
+    const cityRef = isStickyBar ? stickyCityRef : inlineCityRef;
+    const wardRef = isStickyBar ? stickyWardRef : inlineWardRef;
+    const dateRef = isStickyBar ? stickyDateRef : inlineDateRef;
+    const guestRef = isStickyBar ? stickyGuestRef : inlineGuestRef;
+
+    return (
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
-        className="mx-auto flex flex-col items-stretch gap-1 rounded-3xl border border-slate-200 bg-white p-1.5 shadow-md transition hover:shadow-lg sm:flex-row sm:items-center sm:gap-0 sm:rounded-full"
+        className="mx-auto flex w-full max-w-5xl flex-col items-stretch gap-1 rounded-3xl border border-slate-200 bg-white p-1.5 shadow-md transition hover:shadow-lg sm:flex-row sm:items-center sm:gap-0 sm:rounded-full"
       >
-        {/* 1. Bất cứ nơi đâu */}
         <button
+          ref={cityRef}
           type="button"
           onClick={() => setActiveTab((prev) => (prev === 'CITY' ? null : 'CITY'))}
           className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${
@@ -429,8 +586,8 @@ export default function SearchFilterForm({
 
         <span className="hidden h-6 w-px shrink-0 bg-slate-200 sm:block" />
 
-        {/* 2. Bất cứ phường nào */}
         <button
+          ref={wardRef}
           type="button"
           onClick={() => setActiveTab((prev) => (prev === 'WARD' ? null : 'WARD'))}
           className={`flex-1 truncate rounded-full px-4 py-2 text-left text-sm font-semibold transition ${
@@ -446,8 +603,8 @@ export default function SearchFilterForm({
 
         <span className="hidden h-6 w-px shrink-0 bg-slate-200 sm:block" />
 
-        {/* 3. Nhận phòng - Trả phòng */}
         <button
+          ref={dateRef}
           type="button"
           onClick={() => setActiveTab((prev) => (prev === 'DATE' ? null : 'DATE'))}
           className={`flex-1 truncate rounded-full px-4 py-2 text-center text-sm font-semibold transition ${
@@ -463,9 +620,9 @@ export default function SearchFilterForm({
 
         <span className="hidden h-6 w-px shrink-0 bg-slate-200 sm:block" />
 
-        {/* 4. Số khách + Nút Search */}
         <div className="flex items-center justify-between gap-1 sm:justify-end">
           <button
+            ref={guestRef}
             type="button"
             onClick={() => setActiveTab((prev) => (prev === 'GUEST' ? null : 'GUEST'))}
             className={`flex-1 truncate rounded-full px-4 py-2 text-center text-sm transition sm:flex-initial ${
@@ -486,353 +643,404 @@ export default function SearchFilterForm({
           </button>
         </div>
       </form>
+    );
+  };
 
-      {/* POPOVER 1: CHỌN THÀNH PHỐ */}
-      {activeTab === 'CITY' && (
-        <div className="absolute left-0 top-full z-50 mt-2.5 w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              autoFocus
-              value={cityQuery}
-              onChange={(e) => setCityQuery(e.target.value)}
-              placeholder="Tìm tỉnh / thành phố..."
-              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setCityQuery('');
-                setActiveTab(null);
-              }}
-              aria-label="Đóng"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="mt-3 max-h-64 space-y-1 overflow-y-auto pr-1">
-            {filteredProvinces.length > 0 ? (
-              filteredProvinces.map((prov) => {
-                const selected = currentCity === prov.Name || currentCity === prov.FullName;
-                return (
+  const popoverNode =
+    !modalOpen && activeTab && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              zIndex: 9999,
+            }}
+            className="rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-5"
+          >
+            {activeTab === 'CITY' && (
+              <>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={cityQuery}
+                    onChange={(e) => setCityQuery(e.target.value)}
+                    placeholder="Tìm tỉnh / thành phố..."
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                  />
                   <button
-                    key={prov.Code || prov.Name}
                     type="button"
                     onClick={() => {
-                      setCityValue(prov.Name);
                       setCityQuery('');
-                      setWardQuery('');
+                      setActiveTab(null);
+                    }}
+                    aria-label="Đóng"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="mt-3 max-h-64 space-y-1 overflow-y-auto pr-1">
+                  {filteredProvinces.length > 0 ? (
+                    filteredProvinces.map((prov) => {
+                      const selected =
+                        currentCity === prov.Name || currentCity === prov.FullName;
+                      return (
+                        <button
+                          key={prov.Code || prov.Name}
+                          type="button"
+                          onClick={() => {
+                            setCityValue(prov.Name);
+                            setCityQuery('');
+                            setWardQuery('');
+                            setActiveTab('WARD');
+                          }}
+                          className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+                            selected
+                              ? 'bg-teal-50 text-teal-800'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-teal-700">
+                            <MapPin size={16} />
+                          </span>
+                          <span className="truncate">{prov.FullName || prov.Name}</span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      Không tìm thấy thành phố phù hợp
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCityValue('ALL');
+                      setCityQuery('');
                       setActiveTab('WARD');
                     }}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                      selected
-                        ? 'bg-teal-50 text-teal-800'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-teal-700">
-                      <MapPin size={16} />
-                    </span>
-                    <span className="truncate">{prov.FullName || prov.Name}</span>
+                    Bất cứ nơi đâu
                   </button>
-                );
-              })
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-400">
-                Không tìm thấy thành phố phù hợp
-              </div>
+                </div>
+              </>
             )}
-          </div>
 
-          <div className="mt-3 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => {
-                setCityValue('ALL');
-                setCityQuery('');
-                setActiveTab('WARD');
-              }}
-              className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200"
-            >
-              Bất cứ nơi đâu
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* POPOVER 2: CHỌN PHƯỜNG / XÃ */}
-      {activeTab === 'WARD' && (
-        <div className="absolute left-1/4 top-full z-50 mt-2.5 w-full max-w-sm -translate-x-1/4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              autoFocus
-              value={wardQuery}
-              onChange={(e) => setWardQuery(e.target.value)}
-              placeholder={
-                currentCity === 'ALL' && wardOptions.length === 0
-                  ? 'Chọn thành phố trước...'
-                  : 'Tìm phường / xã...'
-              }
-              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setWardQuery('');
-                setActiveTab(null);
-              }}
-              aria-label="Đóng"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="mt-3 max-h-64 space-y-1 overflow-y-auto pr-1">
-            <button
-              type="button"
-              onClick={() => {
-                setDistrictValue('ALL');
-                setWardQuery('');
-                setActiveTab('DATE');
-              }}
-              className={`flex w-full items-center rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                currentDistrict === 'ALL'
-                  ? 'bg-teal-50 text-teal-800'
-                  : 'text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              Bất cứ phường nào
-            </button>
-
-            {wardOptions.length > 0 ? (
-              wardOptions.map((wardName, idx) => {
-                const selected = currentDistrict === wardName;
-                return (
+            {activeTab === 'WARD' && (
+              <>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={wardQuery}
+                    onChange={(e) => setWardQuery(e.target.value)}
+                    placeholder={
+                      currentCity === 'ALL' && wardOptions.length === 0
+                        ? 'Chọn thành phố trước...'
+                        : 'Tìm phường / xã...'
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                  />
                   <button
-                    key={`${wardName}-${idx}`}
                     type="button"
                     onClick={() => {
-                      setDistrictValue(wardName);
+                      setWardQuery('');
+                      setActiveTab(null);
+                    }}
+                    aria-label="Đóng"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="mt-3 max-h-64 space-y-1 overflow-y-auto pr-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDistrictValue('ALL');
                       setWardQuery('');
                       setActiveTab('DATE');
                     }}
-                    className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                      selected
+                    className={`flex w-full items-center rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+                      currentDistrict === 'ALL'
                         ? 'bg-teal-50 text-teal-800'
                         : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    <span className="truncate">{wardName}</span>
+                    Bất cứ phường nào
                   </button>
-                );
-              })
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-400">
-                {currentCity === 'ALL'
-                  ? 'Chọn tỉnh/thành phố ở ô đầu tiên'
-                  : 'Không có phường/xã khớp'}
-              </div>
+
+                  {wardOptions.length > 0 ? (
+                    wardOptions.map((wardName, idx) => {
+                      const selected = currentDistrict === wardName;
+                      return (
+                        <button
+                          key={`${wardName}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            setDistrictValue(wardName);
+                            setWardQuery('');
+                            setActiveTab('DATE');
+                          }}
+                          className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition ${
+                            selected
+                              ? 'bg-teal-50 text-teal-800'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="truncate">{wardName}</span>
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      {currentCity === 'ALL'
+                        ? 'Chọn tỉnh/thành phố ở ô đầu tiên'
+                        : 'Không có phường/xã khớp'}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
-          </div>
+
+            {activeTab === 'DATE' && (
+              <>
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    aria-label="Tháng trước"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    tháng {viewMonth + 1} {viewYear}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    aria-label="Tháng sau"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+
+                <div className="mb-1 grid grid-cols-7 text-center text-xs font-semibold">
+                  {WEEKDAYS.map((wd, idx) => (
+                    <div
+                      key={wd}
+                      className={`py-1 ${idx >= 5 ? 'text-rose-500' : 'text-slate-400'}`}
+                    >
+                      {wd}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-y-1 text-center text-sm">
+                  {calendarDays.map((day, idx) => {
+                    const isPast = day.iso < todayIso;
+                    const isStart = currentCheckIn === day.iso;
+                    const isEnd = currentCheckOut === day.iso;
+                    const isInRange =
+                      currentCheckIn &&
+                      currentCheckOut &&
+                      day.iso > currentCheckIn &&
+                      day.iso < currentCheckOut;
+                    const isSelected = isStart || isEnd || isInRange;
+
+                    const colIndex = idx % 7;
+                    const isRowStart = colIndex === 0;
+                    const isRowEnd = colIndex === 6;
+
+                    let shapeClass = 'rounded-full';
+                    if (isStart && isEnd) {
+                      shapeClass = 'rounded-full';
+                    } else if (isStart && currentCheckOut) {
+                      shapeClass = isRowEnd ? 'rounded-full' : 'rounded-l-full rounded-r-none';
+                    } else if (isEnd) {
+                      shapeClass = isRowStart ? 'rounded-full' : 'rounded-r-full rounded-l-none';
+                    } else if (isInRange) {
+                      if (isRowStart && isRowEnd) shapeClass = 'rounded-full';
+                      else if (isRowStart) shapeClass = 'rounded-l-full rounded-r-none';
+                      else if (isRowEnd) shapeClass = 'rounded-r-full rounded-l-none';
+                      else shapeClass = 'rounded-none';
+                    }
+
+                    return (
+                      <button
+                        key={day.iso}
+                        type="button"
+                        disabled={isPast}
+                        onClick={() => handleDayClick(day.iso)}
+                        className={`flex h-9 w-full items-center justify-center text-xs transition ${shapeClass} ${
+                          isSelected
+                            ? 'bg-[#222222] font-bold text-white'
+                            : isPast
+                              ? 'cursor-not-allowed text-slate-300 line-through'
+                              : !day.isCurrentMonth
+                                ? 'text-slate-400 hover:bg-slate-100'
+                                : 'font-medium text-slate-800 hover:bg-slate-100'
+                        }`}
+                      >
+                        {String(day.date.getDate()).padStart(2, '0')}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      Giờ nhận phòng
+                    </label>
+                    <select
+                      value={currentCheckInTime}
+                      onChange={(e) => setCheckInTimeValue(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-teal-600"
+                    >
+                      {TIME_OPTIONS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-800">
+                      Giờ trả phòng
+                    </label>
+                    <select
+                      value={currentCheckOutTime}
+                      onChange={(e) => setCheckOutTimeValue(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-teal-600"
+                    >
+                      {TIME_OPTIONS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckInValue('');
+                      setCheckOutValue('');
+                      setActiveTab('GUEST');
+                    }}
+                    className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
+                  >
+                    Lúc nào cũng được
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('GUEST')}
+                    className="rounded-xl bg-slate-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+                  >
+                    Xong
+                  </button>
+                </div>
+              </>
+            )}
+
+            {activeTab === 'GUEST' && (
+              <>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">Người lớn</div>
+                    <div className="text-xs text-slate-500">Lớn hơn 6 tuổi</div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5">
+                    <button
+                      type="button"
+                      disabled={currentGuests <= 1}
+                      onClick={() => setGuestsValue(currentGuests - 1)}
+                      aria-label="Giảm số khách"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <span className="min-w-[20px] text-center text-sm font-bold text-slate-900">
+                      {currentGuests}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGuestsValue(currentGuests + 1)}
+                      aria-label="Tăng số khách"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100"
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(null)}
+                    className="rounded-xl bg-slate-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </>
+            )}
+          </div>,
+          document.body
+        )
+      : null;
+
+  const stickyBarNode =
+    enableSticky && !modalOpen && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            aria-hidden={!isStuck}
+            style={{ top: activeStickyTop, zIndex: 9990 }}
+            className={`fixed inset-x-0 border-b border-slate-200/90 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur-md transition-[top,transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+              isStuck
+                ? 'pointer-events-auto translate-y-0 opacity-100'
+                : 'pointer-events-none -translate-y-4 opacity-0'
+            }`}
+          >
+            {renderPillBar(true)}
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <div className="relative mx-auto w-full max-w-5xl">
+      <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />
+
+      <div style={isStuck ? { height: formHeight } : undefined}>
+        <div
+          className={`transition-opacity duration-200 ${
+            isStuck ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          {renderPillBar(false)}
         </div>
-      )}
+      </div>
 
-      {/* POPOVER 3: NHẬN PHÒNG - TRẢ PHÒNG & GIỜ */}
-      {activeTab === 'DATE' && (
-        <div className="absolute left-1/2 top-full z-50 mt-2.5 w-full max-w-md -translate-x-1/2 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
-          <div className="mb-3 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              aria-label="Tháng trước"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <div className="text-sm font-extrabold text-slate-900">
-              tháng {viewMonth + 1} {viewYear}
-            </div>
-            <button
-              type="button"
-              onClick={handleNextMonth}
-              aria-label="Tháng sau"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
+      {stickyBarNode}
+      {popoverNode}
 
-          <div className="mb-1 grid grid-cols-7 text-center text-xs font-semibold">
-            {WEEKDAYS.map((wd, idx) => (
-              <div
-                key={wd}
-                className={`py-1 ${idx >= 5 ? 'text-rose-500' : 'text-slate-400'}`}
-              >
-                {wd}
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-y-1 text-center text-sm">
-            {calendarDays.map((day, idx) => {
-              const isPast = day.iso < todayIso;
-              const isStart = currentCheckIn === day.iso;
-              const isEnd = currentCheckOut === day.iso;
-              const isInRange =
-                currentCheckIn &&
-                currentCheckOut &&
-                day.iso > currentCheckIn &&
-                day.iso < currentCheckOut;
-              const isSelected = isStart || isEnd || isInRange;
-
-              const colIndex = idx % 7;
-              const isRowStart = colIndex === 0;
-              const isRowEnd = colIndex === 6;
-
-              let shapeClass = 'rounded-full';
-              if (isStart && isEnd) {
-                shapeClass = 'rounded-full';
-              } else if (isStart && currentCheckOut) {
-                shapeClass = isRowEnd ? 'rounded-full' : 'rounded-l-full rounded-r-none';
-              } else if (isEnd) {
-                shapeClass = isRowStart ? 'rounded-full' : 'rounded-r-full rounded-l-none';
-              } else if (isInRange) {
-                if (isRowStart && isRowEnd) shapeClass = 'rounded-full';
-                else if (isRowStart) shapeClass = 'rounded-l-full rounded-r-none';
-                else if (isRowEnd) shapeClass = 'rounded-r-full rounded-l-none';
-                else shapeClass = 'rounded-none';
-              }
-
-              return (
-                <button
-                  key={day.iso}
-                  type="button"
-                  disabled={isPast}
-                  onClick={() => handleDayClick(day.iso)}
-                  className={`flex h-9 w-full items-center justify-center text-xs transition ${shapeClass} ${
-                    isSelected
-                      ? 'bg-[#222222] font-bold text-white'
-                      : isPast
-                        ? 'cursor-not-allowed text-slate-300 line-through'
-                        : !day.isCurrentMonth
-                          ? 'text-slate-400 hover:bg-slate-100'
-                          : 'font-medium text-slate-800 hover:bg-slate-100'
-                  }`}
-                >
-                  {String(day.date.getDate()).padStart(2, '0')}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-800">
-                Giờ nhận phòng
-              </label>
-              <select
-                value={currentCheckInTime}
-                onChange={(e) => setCheckInTimeValue(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-teal-600"
-              >
-                {TIME_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-800">
-                Giờ trả phòng
-              </label>
-              <select
-                value={currentCheckOutTime}
-                onChange={(e) => setCheckOutTimeValue(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none focus:border-teal-600"
-              >
-                {TIME_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => {
-                setCheckInValue('');
-                setCheckOutValue('');
-                setActiveTab('GUEST');
-              }}
-              className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200"
-            >
-              Lúc nào cũng được
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('GUEST')}
-              className="rounded-xl bg-slate-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-            >
-              Xong
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* POPOVER 4: SỐ KHÁCH */}
-      {activeTab === 'GUEST' && (
-        <div className="absolute right-0 top-full z-50 mt-2.5 w-full max-w-xs rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <div className="text-sm font-bold text-slate-900">Người lớn</div>
-              <div className="text-xs text-slate-500">Lớn hơn 6 tuổi</div>
-            </div>
-
-            <div className="flex items-center gap-3 rounded-xl border border-slate-200 px-2.5 py-1.5">
-              <button
-                type="button"
-                disabled={currentGuests <= 1}
-                onClick={() => setGuestsValue(currentGuests - 1)}
-                aria-label="Giảm số khách"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
-              >
-                <Minus size={15} />
-              </button>
-              <span className="min-w-[20px] text-center text-sm font-bold text-slate-900">
-                {currentGuests}
-              </span>
-              <button
-                type="button"
-                onClick={() => setGuestsValue(currentGuests + 1)}
-                aria-label="Tăng số khách"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab(null)}
-              className="rounded-xl bg-slate-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Bộ lọc tiện ích giữ nguyên */}
       {showAmenities && (
         <div className="mt-4 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 md:flex-row md:items-start">
           <div className="flex flex-wrap items-center gap-2">
