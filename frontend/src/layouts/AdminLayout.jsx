@@ -13,6 +13,8 @@ const PAGE_TITLES = [
   { path: '/admin/accommodations', title: 'Quản lý Khách sạn, Resort & Homestay' },
   { path: '/admin/rental-rooms', title: 'Quản lý Phòng trọ & Căn hộ' },
   { path: '/admin/amenities', title: 'Quản lý Tiện ích & Dịch vụ' },
+  { path: '/admin/promotions', title: 'Quản lý Ưu Đãi & Khuyến Mãi' },
+  { path: '/admin/vouchers', title: 'Quản lý Voucher' },
   { path: '/admin/bookings', title: 'Quản lý Đặt phòng & Lịch hẹn' },
   { path: '/admin/ratings', title: 'Đánh giá & Phản hồi' },
   { path: '/admin/profit', title: 'Tỷ suất % Lợi nhuận' },

@@ -45,6 +45,8 @@ export async function getRentalRooms(req, res) {
       includeInactive,
       status,
       featuredOnly,
+      guests,
+      minOccupants,
     } = req.query;
 
     const isAdminRequest =
@@ -68,6 +70,12 @@ export async function getRentalRooms(req, res) {
     if (district && district !== 'ALL') filter['location.district'] = district;
     if (category && category !== 'ALL') {
       filter.category = String(category).trim().toUpperCase();
+    }
+
+    // Lọc theo số lượng khách / người ở tối đa
+    const reqGuests = Math.max(0, Number(guests || minOccupants || 0) || 0);
+    if (reqGuests > 0) {
+      filter['specs.maxOccupants'] = { $gte: reqGuests };
     }
 
     if (priceRange && priceRange !== 'ALL') {
@@ -104,6 +112,8 @@ export async function getRentalRooms(req, res) {
         const monthlyRent = Number(obj.pricing?.monthlyRent || 0);
 
         obj.isFeaturedHome = Boolean(obj.isFeaturedHome);
+        obj.maxGuestsCapacity = Number(obj.specs?.maxOccupants || 2);
+
         const promos = await findApplicablePromotions({
           rentalRoomId: item._id,
           hostId: item.hostId?._id || item.hostId,

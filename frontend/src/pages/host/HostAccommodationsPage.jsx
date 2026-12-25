@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Sparkles,
   Star,
+  Users,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import AmenityIcon from '../../components/ui/AmenityIcon';
@@ -62,10 +63,33 @@ const INITIAL_ACC_FORM = {
   media: [],
 };
 
+function resolveEffectiveGuests(roomTypeObj, unitObj = null) {
+  const baseAdults = Number(roomTypeObj?.maxAdults ?? 2);
+  const baseChildren = Number(roomTypeObj?.maxChildren ?? 1);
+  const baseTotal = Number(roomTypeObj?.maxGuests ?? baseAdults + baseChildren);
+
+  if (!unitObj) return Math.max(1, baseTotal);
+  if (unitObj.maxGuests !== '' && unitObj.maxGuests !== null && unitObj.maxGuests !== undefined) {
+    return Math.max(1, Number(unitObj.maxGuests));
+  }
+  const uAdults =
+    unitObj.maxAdults !== '' && unitObj.maxAdults !== null && unitObj.maxAdults !== undefined
+      ? Number(unitObj.maxAdults)
+      : baseAdults;
+  const uChildren =
+    unitObj.maxChildren !== '' && unitObj.maxChildren !== null && unitObj.maxChildren !== undefined
+      ? Number(unitObj.maxChildren)
+      : baseChildren;
+  return Math.max(1, uAdults + uChildren);
+}
+
 const createEmptyUnitDraft = (index = 1) => ({
   id: `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   roomNumber: `P.${200 + index}`,
   floor: 2,
+  maxAdults: '',
+  maxChildren: '',
+  maxGuests: '',
   packageName: 'Theo Ngày',
   bookingMode: 'DAILY',
   baseHours: 2,
@@ -85,6 +109,7 @@ const createEmptyRoomTypeDraft = (index = 1) => ({
   area: 30,
   maxAdults: 2,
   maxChildren: 1,
+  maxGuests: 3,
   bedType: '1 Giường đôi King',
   amenityIds: [],
   media: [],
@@ -98,6 +123,7 @@ const INITIAL_RT_FORM = {
   area: 30,
   maxAdults: 2,
   maxChildren: 1,
+  maxGuests: 3,
   bedType: '1 Giường đôi King',
   roomNumber: 'P.201',
   floor: 2,
@@ -112,6 +138,23 @@ const INITIAL_RT_FORM = {
   includedServices: 'Wifi miễn phí, Nước suối',
   amenityIds: [],
   media: [],
+};
+
+const INITIAL_NEW_UNIT_FORM = {
+  roomNumber: '',
+  floor: 2,
+  maxAdults: '',
+  maxChildren: '',
+  maxGuests: '',
+  packageName: 'Theo Ngày',
+  bookingMode: 'DAILY',
+  baseHours: 2,
+  price: 500000,
+  extraHourPrice: 50000,
+  overnightStartTime: '19:00',
+  overnightEndTime: '12:00',
+  minDays: 1,
+  includedServices: 'Wifi miễn phí, Nước suối',
 };
 
 const INITIAL_PKG_FORM = {
@@ -425,18 +468,26 @@ export default function HostAccommodationsPage() {
 
   const [showAddRoomTypeForm, setShowAddRoomTypeForm] = useState(false);
   const [unitFormTargetRtId, setUnitFormTargetRtId] = useState(null);
-  const [newUnitForm, setNewUnitForm] = useState({
+  const [newUnitForm, setNewUnitForm] = useState(INITIAL_NEW_UNIT_FORM);
+
+  const [editingRtId, setEditingRtId] = useState(null);
+  const [editRtForm, setEditRtForm] = useState({
+    name: '',
+    roomType: 'DELUXE',
+    area: 30,
+    maxAdults: 2,
+    maxChildren: 1,
+    maxGuests: 3,
+    bedType: '1 Giường đôi King',
+  });
+
+  const [editingUnitTarget, setEditingUnitTarget] = useState(null);
+  const [editUnitForm, setEditUnitForm] = useState({
     roomNumber: '',
-    floor: 2,
-    packageName: 'Theo Ngày',
-    bookingMode: 'DAILY',
-    baseHours: 2,
-    price: 500000,
-    extraHourPrice: 50000,
-    overnightStartTime: '19:00',
-    overnightEndTime: '12:00',
-    minDays: 1,
-    includedServices: 'Wifi miễn phí, Nước suối',
+    floor: 1,
+    maxAdults: '',
+    maxChildren: '',
+    maxGuests: '',
   });
 
   const [pkgTarget, setPkgTarget] = useState(null);
@@ -495,6 +546,8 @@ export default function HostAccommodationsPage() {
       setExpandedAccId(null);
       setShowAddRoomTypeForm(false);
       setUnitFormTargetRtId(null);
+      setEditingRtId(null);
+      setEditingUnitTarget(null);
       resetPackagePanel();
       setMediaTargetRt(null);
       return;
@@ -502,6 +555,8 @@ export default function HostAccommodationsPage() {
     setExpandedAccId(acc._id);
     setShowAddRoomTypeForm(false);
     setUnitFormTargetRtId(null);
+    setEditingRtId(null);
+    setEditingUnitTarget(null);
     resetPackagePanel();
     setMediaTargetRt(null);
     await refreshRoomTypes(acc._id);
@@ -666,11 +721,18 @@ export default function HostAccommodationsPage() {
                 isVisible: m.isVisible !== false,
               }));
 
+            const maxAdults = Math.max(1, Number(rt.maxAdults || 2));
+            const maxChildren = Math.max(0, Number(rt.maxChildren || 0));
+            const maxGuests = Math.max(1, Number(rt.maxGuests || maxAdults + maxChildren));
+
             const validUnits = (rt.units || [])
               .filter((u) => String(u.roomNumber || '').trim())
               .map((u) => ({
                 roomNumber: String(u.roomNumber).trim(),
                 floor: Number(u.floor || 1),
+                maxAdults: u.maxAdults === '' ? null : Math.max(1, Number(u.maxAdults)),
+                maxChildren: u.maxChildren === '' ? null : Math.max(0, Number(u.maxChildren)),
+                maxGuests: u.maxGuests === '' ? null : Math.max(1, Number(u.maxGuests)),
                 media: cleanRtMedia,
                 ratePackages: [
                   {
@@ -697,8 +759,9 @@ export default function HostAccommodationsPage() {
               roomCode: String(rt.roomCode || '').trim().toUpperCase(),
               roomType: String(rt.roomType || 'DELUXE').toUpperCase(),
               area: Number(rt.area || 28),
-              maxAdults: Number(rt.maxAdults || 2),
-              maxChildren: Number(rt.maxChildren || 1),
+              maxAdults,
+              maxChildren,
+              maxGuests,
               bedType: String(rt.bedType || '1 Giường đôi King').trim(),
               amenityIds: rt.amenityIds || [],
               media: cleanRtMedia,
@@ -780,6 +843,10 @@ export default function HostAccommodationsPage() {
         isVisible: m.isVisible !== false,
       }));
 
+      const maxAdults = Math.max(1, Number(rtForm.maxAdults || 2));
+      const maxChildren = Math.max(0, Number(rtForm.maxChildren || 0));
+      const maxGuests = Math.max(1, Number(rtForm.maxGuests || maxAdults + maxChildren));
+
       const pkgPayload = {
         ...buildComboPayload({
           name: rtForm.packageName,
@@ -800,8 +867,9 @@ export default function HostAccommodationsPage() {
         roomCode: rtForm.roomCode.trim().toUpperCase(),
         roomType: rtForm.roomType,
         area: Number(rtForm.area || 28),
-        maxAdults: Number(rtForm.maxAdults || 2),
-        maxChildren: Number(rtForm.maxChildren || 1),
+        maxAdults,
+        maxChildren,
+        maxGuests,
         bedType: rtForm.bedType.trim(),
         amenityIds: rtForm.amenityIds,
         media: cleanRtMedia,
@@ -826,12 +894,60 @@ export default function HostAccommodationsPage() {
     }
   }
 
+  function openEditRoomTypeForm(rt) {
+    setEditingRtId(rt._id);
+    setEditRtForm({
+      name: rt.name || '',
+      roomType: rt.roomType || 'DELUXE',
+      area: Number(rt.area || 28),
+      maxAdults: Number(rt.maxAdults ?? 2),
+      maxChildren: Number(rt.maxChildren ?? 1),
+      maxGuests: resolveEffectiveGuests(rt),
+      bedType: rt.bedType || '1 Giường đôi King',
+    });
+    setUnitFormTargetRtId(null);
+    setEditingUnitTarget(null);
+    resetPackagePanel();
+    setMediaTargetRt(null);
+  }
+
+  async function handleUpdateRoomType(e, accId, rtId) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const maxAdults = Math.max(1, Number(editRtForm.maxAdults || 2));
+      const maxChildren = Math.max(0, Number(editRtForm.maxChildren || 0));
+      const maxGuests = Math.max(1, Number(editRtForm.maxGuests || maxAdults + maxChildren));
+
+      await api.roomTypes.update(rtId, {
+        name: editRtForm.name.trim(),
+        roomType: String(editRtForm.roomType || 'DELUXE').toUpperCase(),
+        area: Number(editRtForm.area || 28),
+        maxAdults,
+        maxChildren,
+        maxGuests,
+        bedType: editRtForm.bedType.trim(),
+      });
+
+      setEditingRtId(null);
+      await refreshRoomTypes(accId);
+      reload();
+      notify('Đã cập nhật hạng phòng!');
+    } catch (err) {
+      notify(err.message || 'Lỗi cập nhật hạng phòng', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleDeleteRoomType(rt, accId) {
     if (!window.confirm(`Xác nhận xóa hạng phòng "${rt.name}"?`)) return;
     setSubmitting(true);
     try {
       await deleteRoomTypeRequest(rt._id);
       if (unitFormTargetRtId === rt._id) setUnitFormTargetRtId(null);
+      if (editingRtId === rt._id) setEditingRtId(null);
+      if (editingUnitTarget?.roomTypeId === rt._id) setEditingUnitTarget(null);
       if (pkgTarget?.roomTypeId === rt._id) resetPackagePanel();
       if (mediaTargetRt?._id === rt._id) setMediaTargetRt(null);
       await refreshRoomTypes(accId);
@@ -852,6 +968,10 @@ export default function HostAccommodationsPage() {
       await api.roomTypes.addUnit(unitFormTargetRtId, {
         roomNumber: newUnitForm.roomNumber.trim(),
         floor: Number(newUnitForm.floor || 1),
+        maxAdults: newUnitForm.maxAdults === '' ? null : Math.max(1, Number(newUnitForm.maxAdults)),
+        maxChildren:
+          newUnitForm.maxChildren === '' ? null : Math.max(0, Number(newUnitForm.maxChildren)),
+        maxGuests: newUnitForm.maxGuests === '' ? null : Math.max(1, Number(newUnitForm.maxGuests)),
         ratePackages: [
           {
             ...buildComboPayload({
@@ -870,24 +990,59 @@ export default function HostAccommodationsPage() {
         ],
       });
       setUnitFormTargetRtId(null);
-      setNewUnitForm({
-        roomNumber: '',
-        floor: 2,
-        packageName: 'Theo Ngày',
-        bookingMode: 'DAILY',
-        baseHours: 2,
-        price: 500000,
-        extraHourPrice: 50000,
-        overnightStartTime: '19:00',
-        overnightEndTime: '12:00',
-        minDays: 1,
-        includedServices: 'Wifi miễn phí, Nước suối',
-      });
+      setNewUnitForm(INITIAL_NEW_UNIT_FORM);
       await refreshRoomTypes(accId);
       reload();
       notify('Đã thêm phòng mới!');
     } catch (err) {
       notify(err.message || 'Lỗi thêm phòng', true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openEditUnitForm(rt, unit) {
+    setEditingUnitTarget({ roomTypeId: rt._id, unitId: unit._id });
+    setEditUnitForm({
+      roomNumber: unit.roomNumber || '',
+      floor: Number(unit.floor ?? 1),
+      maxAdults: unit.maxAdults === null || unit.maxAdults === undefined ? '' : unit.maxAdults,
+      maxChildren:
+        unit.maxChildren === null || unit.maxChildren === undefined ? '' : unit.maxChildren,
+      maxGuests: unit.maxGuests === null || unit.maxGuests === undefined ? '' : unit.maxGuests,
+    });
+    setEditingRtId(null);
+    setUnitFormTargetRtId(null);
+    resetPackagePanel();
+  }
+
+  async function handleUpdateRoomUnit(e, accId, rt) {
+    e.preventDefault();
+    if (!editingUnitTarget || !editUnitForm.roomNumber.trim()) return;
+    setSubmitting(true);
+    try {
+      const updatedUnits = (rt.roomUnits || []).map((u) => {
+        if (String(u._id) !== String(editingUnitTarget.unitId)) return u;
+        return {
+          ...u,
+          roomNumber: editUnitForm.roomNumber.trim(),
+          floor: Number(editUnitForm.floor || 1),
+          maxAdults:
+            editUnitForm.maxAdults === '' ? null : Math.max(1, Number(editUnitForm.maxAdults)),
+          maxChildren:
+            editUnitForm.maxChildren === '' ? null : Math.max(0, Number(editUnitForm.maxChildren)),
+          maxGuests:
+            editUnitForm.maxGuests === '' ? null : Math.max(1, Number(editUnitForm.maxGuests)),
+        };
+      });
+
+      await api.roomTypes.update(rt._id, { roomUnits: updatedUnits });
+      setEditingUnitTarget(null);
+      await refreshRoomTypes(accId);
+      reload();
+      notify('Đã cập nhật thông tin phòng!');
+    } catch (err) {
+      notify(err.message || 'Lỗi cập nhật phòng', true);
     } finally {
       setSubmitting(false);
     }
@@ -1012,7 +1167,6 @@ export default function HostAccommodationsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        
         <Button onClick={() => (showAccForm && !editingAccId ? closeAccForm() : openCreateAccForm())}>
           <Plus size={16} /> Thêm cơ sở
         </Button>
@@ -1034,7 +1188,7 @@ export default function HostAccommodationsPage() {
               <p className="mt-0.5 text-xs text-slate-500">
                 {editingAccId
                   ? 'Điền đầy đủ tên cơ sở, loại hình, khung giờ qua đêm (19:00 → 12:00), caption & chọn ảnh hiển thị.'
-                  : 'Khai báo cơ sở đồng thời tạo ngay hạng phòng, số phòng và theo ngày khởi tạo.'}
+                  : 'Khai báo cơ sở đồng thời tạo ngay hạng phòng, số khách tối đa, số phòng và giá khởi tạo.'}
               </p>
             </div>
             <button
@@ -1255,7 +1409,7 @@ export default function HostAccommodationsPage() {
                     <span>Hạng phòng &amp; Phòng khởi tạo cùng cơ sở</span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-600">
-                    Thiết lập luôn các hạng phòng và danh sách số phòng bên trong để lưu hoàn chỉnh trong 1 lần bấm.
+                    Thiết lập luôn các hạng phòng, số khách tối đa và danh sách số phòng bên trong để lưu hoàn chỉnh trong 1 lần bấm.
                   </p>
                 </div>
 
@@ -1293,7 +1447,7 @@ export default function HostAccommodationsPage() {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
                         <div>
                           <label className="mb-1 block text-xs font-bold text-slate-700">
                             Tên hạng phòng *
@@ -1366,9 +1520,14 @@ export default function HostAccommodationsPage() {
                               type="number"
                               min="1"
                               value={rt.maxAdults}
-                              onChange={(e) =>
-                                updateInitialRoomType(rtIdx, { maxAdults: e.target.value })
-                              }
+                              onChange={(e) => {
+                                const nextAdults = Math.max(1, Number(e.target.value || 1));
+                                const nextChildren = Math.max(0, Number(rt.maxChildren || 0));
+                                updateInitialRoomType(rtIdx, {
+                                  maxAdults: e.target.value,
+                                  maxGuests: nextAdults + nextChildren,
+                                });
+                              }}
                               className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
                             />
                           </div>
@@ -1380,12 +1539,33 @@ export default function HostAccommodationsPage() {
                               type="number"
                               min="0"
                               value={rt.maxChildren}
-                              onChange={(e) =>
-                                updateInitialRoomType(rtIdx, { maxChildren: e.target.value })
-                              }
+                              onChange={(e) => {
+                                const nextAdults = Math.max(1, Number(rt.maxAdults || 1));
+                                const nextChildren = Math.max(0, Number(e.target.value || 0));
+                                updateInitialRoomType(rtIdx, {
+                                  maxChildren: e.target.value,
+                                  maxGuests: nextAdults + nextChildren,
+                                });
+                              }}
                               className="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
                             />
                           </div>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-xs font-bold text-teal-900">
+                            Khách tối đa *
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={rt.maxGuests}
+                            onChange={(e) =>
+                              updateInitialRoomType(rtIdx, { maxGuests: e.target.value })
+                            }
+                            className="w-full rounded-xl border border-teal-300 bg-teal-50/40 px-3 py-2 text-sm font-bold text-teal-900"
+                          />
                         </div>
                       </div>
 
@@ -1581,6 +1761,54 @@ export default function HostAccommodationsPage() {
                                 </div>
                               </div>
 
+                              <div className="grid grid-cols-3 gap-2 pt-1 sm:max-w-lg">
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                    Người lớn riêng
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    placeholder={`Mặc định ${rt.maxAdults || 2}`}
+                                    value={unit.maxAdults}
+                                    onChange={(e) =>
+                                      updateInitialUnit(rtIdx, uIdx, { maxAdults: e.target.value })
+                                    }
+                                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                    Trẻ em riêng
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    placeholder={`Mặc định ${rt.maxChildren || 0}`}
+                                    value={unit.maxChildren}
+                                    onChange={(e) =>
+                                      updateInitialUnit(rtIdx, uIdx, { maxChildren: e.target.value })
+                                    }
+                                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="mb-1 block text-[11px] font-bold text-teal-900">
+                                    Khách tối đa riêng
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    placeholder={`Mặc định ${resolveEffectiveGuests(rt)}`}
+                                    value={unit.maxGuests}
+                                    onChange={(e) =>
+                                      updateInitialUnit(rtIdx, uIdx, { maxGuests: e.target.value })
+                                    }
+                                    className="w-full rounded-lg border border-teal-300 bg-teal-50/40 px-2.5 py-1 text-xs font-semibold"
+                                  />
+                                </div>
+                              </div>
+
                               {unit.bookingMode === 'HOURLY' && (
                                 <div className="grid grid-cols-2 gap-2 pt-1 sm:max-w-md">
                                   <div>
@@ -1721,6 +1949,11 @@ export default function HostAccommodationsPage() {
                           .filter(Boolean)
                           .join(', ')}
                       </span>
+                      {Number(acc.maxGuestsCapacity) > 0 && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-teal-800">
+                          <Users size={12} /> Tối đa {acc.maxGuestsCapacity} khách
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
                         <Eye size={12} className="text-teal-700" />
                         Hiển thị {visibleMedia.length}/{(acc.media || []).length} ảnh
@@ -1795,7 +2028,7 @@ export default function HostAccommodationsPage() {
                           Hạng phòng, Phòng &amp; giá — {acc.title}
                         </span>
                         <p className="text-[11px] text-slate-500">
-                          Tạo/xóa hạng phòng, thêm/sửa/xóa theo ngày, giờ (2h, 4h...) &amp; qua đêm (19:00 → 12:00)
+                          Tạo/sửa/xóa hạng phòng, thêm/sửa/xóa theo ngày, giờ (2h, 4h...) &amp; qua đêm (19:00 → 12:00)
                         </p>
                       </div>
                       <Button
@@ -1804,6 +2037,8 @@ export default function HostAccommodationsPage() {
                         onClick={() => {
                           setShowAddRoomTypeForm((v) => !v);
                           setUnitFormTargetRtId(null);
+                          setEditingRtId(null);
+                          setEditingUnitTarget(null);
                           resetPackagePanel();
                           setMediaTargetRt(null);
                         }}
@@ -1817,7 +2052,7 @@ export default function HostAccommodationsPage() {
                         onSubmit={(e) => handleCreateRoomType(e, acc._id)}
                         className="space-y-4 rounded-2xl border border-teal-200 bg-white p-4"
                       >
-                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
                           <div>
                             <label className="mb-1 block text-xs font-bold text-slate-700">
                               Tên hạng phòng *
@@ -1859,6 +2094,64 @@ export default function HostAccommodationsPage() {
                               onChange={(e) => setRtForm({ ...rtForm, roomNumber: e.target.value })}
                               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                             />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-1.5 sm:col-span-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                Người lớn
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                value={rtForm.maxAdults}
+                                onChange={(e) => {
+                                  const nextAdults = Math.max(1, Number(e.target.value || 1));
+                                  const nextChildren = Math.max(0, Number(rtForm.maxChildren || 0));
+                                  setRtForm({
+                                    ...rtForm,
+                                    maxAdults: e.target.value,
+                                    maxGuests: nextAdults + nextChildren,
+                                  });
+                                }}
+                                className="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                Trẻ em
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={rtForm.maxChildren}
+                                onChange={(e) => {
+                                  const nextAdults = Math.max(1, Number(rtForm.maxAdults || 1));
+                                  const nextChildren = Math.max(0, Number(e.target.value || 0));
+                                  setRtForm({
+                                    ...rtForm,
+                                    maxChildren: e.target.value,
+                                    maxGuests: nextAdults + nextChildren,
+                                  });
+                                }}
+                                className="w-full rounded-xl border border-slate-300 px-2 py-2 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-bold text-teal-900">
+                                Khách tối đa *
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                required
+                                value={rtForm.maxGuests}
+                                onChange={(e) =>
+                                  setRtForm({ ...rtForm, maxGuests: e.target.value })
+                                }
+                                className="w-full rounded-xl border border-teal-300 bg-teal-50/40 px-2 py-2 text-sm font-bold text-teal-900"
+                              />
+                            </div>
                           </div>
 
                           <div>
@@ -2020,10 +2313,12 @@ export default function HostAccommodationsPage() {
                       <div className="space-y-3">
                         {roomTypes.map((rt) => {
                           const isAddingUnit = unitFormTargetRtId === rt._id;
+                          const isEditingRt = editingRtId === rt._id;
                           const isEditingMedia = mediaTargetRt?._id === rt._id;
                           const visibleRtMedia = (rt.media || []).filter(
                             (m) => m.isVisible !== false
                           );
+                          const rtEffectiveGuests = resolveEffectiveGuests(rt);
 
                           return (
                             <div
@@ -2031,19 +2326,40 @@ export default function HostAccommodationsPage() {
                               className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                                <div className="font-bold text-slate-900">
-                                  {rt.name}{' '}
-                                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                                    {rt.roomType}
-                                  </span>
+                                <div>
+                                  <div className="font-bold text-slate-900">
+                                    {rt.name}{' '}
+                                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                                      {rt.roomType}
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 text-xs text-slate-500">
+                                    {rt.area ? `${rt.area}m² • ` : ''}
+                                    Tối đa <b>{rtEffectiveGuests} khách</b> ({rt.maxAdults ?? 2} NL,{' '}
+                                    {rt.maxChildren ?? 1} TE)
+                                  </div>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                   <Button
                                     type="button"
                                     variant="secondary"
                                     className="px-3 py-1 text-xs"
+                                    onClick={() =>
+                                      isEditingRt
+                                        ? setEditingRtId(null)
+                                        : openEditRoomTypeForm(rt)
+                                    }
+                                  >
+                                    <Pencil size={13} /> Sửa hạng
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    className="px-3 py-1 text-xs"
                                     onClick={() => {
                                       setUnitFormTargetRtId(isAddingUnit ? null : rt._id);
+                                      setEditingRtId(null);
+                                      setEditingUnitTarget(null);
                                       resetPackagePanel();
                                       setMediaTargetRt(null);
                                     }}
@@ -2062,6 +2378,8 @@ export default function HostAccommodationsPage() {
                                           normalizeMediaList(rt.media || [], rt.name)
                                         );
                                         setUnitFormTargetRtId(null);
+                                        setEditingRtId(null);
+                                        setEditingUnitTarget(null);
                                         resetPackagePanel();
                                       }
                                     }}
@@ -2081,76 +2399,275 @@ export default function HostAccommodationsPage() {
                                 </div>
                               </div>
 
+                              {isEditingRt && (
+                                <form
+                                  onSubmit={(e) => handleUpdateRoomType(e, acc._id, rt._id)}
+                                  className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5"
+                                >
+                                  <div className="text-xs font-extrabold uppercase text-amber-900">
+                                    Chỉnh sửa hạng phòng: {rt.name}
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Tên hạng phòng *
+                                      </label>
+                                      <input
+                                        required
+                                        value={editRtForm.name}
+                                        onChange={(e) =>
+                                          setEditRtForm({ ...editRtForm, name: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Phân loại
+                                      </label>
+                                      <select
+                                        value={editRtForm.roomType}
+                                        onChange={(e) =>
+                                          setEditRtForm({ ...editRtForm, roomType: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                      >
+                                        {ROOM_TYPES.map((t) => (
+                                          <option key={t} value={t}>
+                                            {t}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Diện tích (m²)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="5"
+                                        value={editRtForm.area}
+                                        onChange={(e) =>
+                                          setEditRtForm({ ...editRtForm, area: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Loại giường
+                                      </label>
+                                      <input
+                                        value={editRtForm.bedType}
+                                        onChange={(e) =>
+                                          setEditRtForm({ ...editRtForm, bedType: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                      <div>
+                                        <label className="mb-1 block text-[10px] font-bold text-slate-700">
+                                          NL
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          value={editRtForm.maxAdults}
+                                          onChange={(e) => {
+                                            const na = Math.max(1, Number(e.target.value || 1));
+                                            const nc = Math.max(0, Number(editRtForm.maxChildren || 0));
+                                            setEditRtForm({
+                                              ...editRtForm,
+                                              maxAdults: e.target.value,
+                                              maxGuests: na + nc,
+                                            });
+                                          }}
+                                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="mb-1 block text-[10px] font-bold text-slate-700">
+                                          TE
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={editRtForm.maxChildren}
+                                          onChange={(e) => {
+                                            const na = Math.max(1, Number(editRtForm.maxAdults || 1));
+                                            const nc = Math.max(0, Number(e.target.value || 0));
+                                            setEditRtForm({
+                                              ...editRtForm,
+                                              maxChildren: e.target.value,
+                                              maxGuests: na + nc,
+                                            });
+                                          }}
+                                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="mb-1 block text-[10px] font-bold text-teal-900">
+                                          Tối đa*
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          required
+                                          value={editRtForm.maxGuests}
+                                          onChange={(e) =>
+                                            setEditRtForm({ ...editRtForm, maxGuests: e.target.value })
+                                          }
+                                          className="w-full rounded-lg border border-teal-300 bg-white px-2 py-1.5 text-xs font-bold text-teal-900"
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="secondary"
+                                      className="px-3 py-1 text-xs"
+                                      onClick={() => setEditingRtId(null)}
+                                    >
+                                      Hủy
+                                    </Button>
+                                    <Button type="submit" disabled={submitting} className="px-3 py-1 text-xs">
+                                      {submitting ? 'Đang lưu...' : 'Lưu hạng phòng'}
+                                    </Button>
+                                  </div>
+                                </form>
+                              )}
+
                               {isAddingUnit && (
                                 <form
                                   onSubmit={(e) => handleCreateUnit(e, acc._id)}
-                                  className="grid grid-cols-1 gap-2.5 rounded-xl bg-teal-50/50 p-3 sm:grid-cols-5"
+                                  className="space-y-2.5 rounded-xl bg-teal-50/50 p-3"
                                 >
-                                  <div>
-                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                                      Số phòng *
-                                    </label>
-                                    <input
-                                      required
-                                      placeholder="VD: P.202"
-                                      value={newUnitForm.roomNumber}
-                                      onChange={(e) =>
-                                        setNewUnitForm({ ...newUnitForm, roomNumber: e.target.value })
-                                      }
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                                    />
+                                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Số phòng *
+                                      </label>
+                                      <input
+                                        required
+                                        placeholder="VD: P.202"
+                                        value={newUnitForm.roomNumber}
+                                        onChange={(e) =>
+                                          setNewUnitForm({ ...newUnitForm, roomNumber: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Tầng
+                                      </label>
+                                      <input
+                                        type="number"
+                                        placeholder="VD: 2"
+                                        value={newUnitForm.floor}
+                                        onChange={(e) =>
+                                          setNewUnitForm({ ...newUnitForm, floor: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Kiểu
+                                      </label>
+                                      <select
+                                        value={newUnitForm.bookingMode}
+                                        onChange={(e) =>
+                                          setNewUnitForm({
+                                            ...newUnitForm,
+                                            bookingMode: e.target.value,
+                                          })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                      >
+                                        <option value="DAILY">Theo ngày (DAILY)</option>
+                                        <option value="HOURLY">Theo giờ (HOURLY)</option>
+                                        <option value="OVERNIGHT">Qua đêm (19:00→12:00)</option>
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                                        Giá gốc Host nhận (VNĐ) *
+                                      </label>
+                                      <input
+                                        type="number"
+                                        required
+                                        value={newUnitForm.price}
+                                        onChange={(e) =>
+                                          setNewUnitForm({ ...newUnitForm, price: e.target.value })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                      />
+                                    </div>
+                                    <div className="flex items-end">
+                                      <Button type="submit" className="w-full text-xs">
+                                        Lưu phòng
+                                      </Button>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                                      Tầng
-                                    </label>
-                                    <input
-                                      type="number"
-                                      placeholder="VD: 2"
-                                      value={newUnitForm.floor}
-                                      onChange={(e) =>
-                                        setNewUnitForm({ ...newUnitForm, floor: e.target.value })
-                                      }
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                                      Kiểu
-                                    </label>
-                                    <select
-                                      value={newUnitForm.bookingMode}
-                                      onChange={(e) =>
-                                        setNewUnitForm({
-                                          ...newUnitForm,
-                                          bookingMode: e.target.value,
-                                        })
-                                      }
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                                    >
-                                      <option value="DAILY">Theo ngày (DAILY)</option>
-                                      <option value="HOURLY">Theo giờ (HOURLY)</option>
-                                      <option value="OVERNIGHT">Qua đêm (19:00→12:00)</option>
-                                    </select>
-                                  </div>
-                                  <div>
-                                    <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                                      Giá gốc Host nhận (VNĐ) *
-                                    </label>
-                                    <input
-                                      type="number"
-                                      required
-                                      value={newUnitForm.price}
-                                      onChange={(e) =>
-                                        setNewUnitForm({ ...newUnitForm, price: e.target.value })
-                                      }
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                                    />
-                                  </div>
-                                  <div className="flex items-end">
-                                    <Button type="submit" className="w-full text-xs">
-                                      Lưu phòng
-                                    </Button>
+
+                                  <div className="grid grid-cols-3 gap-2 sm:max-w-lg">
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Người lớn riêng
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        placeholder={`Mặc định ${rt.maxAdults ?? 2}`}
+                                        value={newUnitForm.maxAdults}
+                                        onChange={(e) =>
+                                          setNewUnitForm({
+                                            ...newUnitForm,
+                                            maxAdults: e.target.value,
+                                          })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Trẻ em riêng
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        placeholder={`Mặc định ${rt.maxChildren ?? 1}`}
+                                        value={newUnitForm.maxChildren}
+                                        onChange={(e) =>
+                                          setNewUnitForm({
+                                            ...newUnitForm,
+                                            maxChildren: e.target.value,
+                                          })
+                                        }
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="mb-1 block text-[11px] font-bold text-teal-900">
+                                        Khách tối đa riêng
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        placeholder={`Mặc định ${rtEffectiveGuests}`}
+                                        value={newUnitForm.maxGuests}
+                                        onChange={(e) =>
+                                          setNewUnitForm({
+                                            ...newUnitForm,
+                                            maxGuests: e.target.value,
+                                          })
+                                        }
+                                        className="w-full rounded-lg border border-teal-300 bg-white px-2.5 py-1 text-xs font-semibold"
+                                      />
+                                    </div>
                                   </div>
                                 </form>
                               )}
@@ -2192,18 +2709,37 @@ export default function HostAccommodationsPage() {
                                   const isPanelOpenHere =
                                     pkgTarget?.roomTypeId === rt._id &&
                                     pkgTarget?.unitId === unit._id;
+                                  const isEditingUnitHere =
+                                    editingUnitTarget?.roomTypeId === rt._id &&
+                                    editingUnitTarget?.unitId === unit._id;
+                                  const unitGuests = resolveEffectiveGuests(rt, unit);
                                   return (
                                     <div
                                       key={unit._id}
                                       className="rounded-xl border border-slate-200 bg-slate-50 p-3"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                        <span className="text-xs font-bold text-slate-800">
-                                          Phòng {unit.roomNumber}
-                                          {unit.floor ? ` (Tầng ${unit.floor})` : ''}
-                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="text-xs font-bold text-slate-800">
+                                            Phòng {unit.roomNumber}
+                                            {unit.floor ? ` (Tầng ${unit.floor})` : ''}
+                                          </span>
+                                          <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-teal-800 ring-1 ring-slate-200">
+                                            <Users size={11} /> Tối đa {unitGuests} khách
+                                          </span>
+                                        </div>
                                         <div className="flex items-center gap-1.5">
-                                          
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              isEditingUnitHere
+                                                ? setEditingUnitTarget(null)
+                                                : openEditUnitForm(rt, unit)
+                                            }
+                                            className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-amber-50 hover:text-amber-800"
+                                          >
+                                            <Pencil size={11} /> Sửa phòng
+                                          </button>
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -2215,6 +2751,118 @@ export default function HostAccommodationsPage() {
                                           </button>
                                         </div>
                                       </div>
+
+                                      {isEditingUnitHere && (
+                                        <form
+                                          onSubmit={(e) => handleUpdateRoomUnit(e, acc._id, rt)}
+                                          className="mt-2.5 space-y-2 rounded-lg border border-amber-200 bg-white p-2.5"
+                                        >
+                                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                                            <div className="col-span-2 sm:col-span-1">
+                                              <label className="mb-0.5 block text-[10px] font-bold text-slate-600">
+                                                Số phòng *
+                                              </label>
+                                              <input
+                                                required
+                                                value={editUnitForm.roomNumber}
+                                                onChange={(e) =>
+                                                  setEditUnitForm({
+                                                    ...editUnitForm,
+                                                    roomNumber: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="mb-0.5 block text-[10px] font-bold text-slate-600">
+                                                Tầng
+                                              </label>
+                                              <input
+                                                type="number"
+                                                value={editUnitForm.floor}
+                                                onChange={(e) =>
+                                                  setEditUnitForm({
+                                                    ...editUnitForm,
+                                                    floor: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="mb-0.5 block text-[10px] font-bold text-slate-600">
+                                                NL riêng
+                                              </label>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                placeholder={`${rt.maxAdults ?? 2}`}
+                                                value={editUnitForm.maxAdults}
+                                                onChange={(e) =>
+                                                  setEditUnitForm({
+                                                    ...editUnitForm,
+                                                    maxAdults: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="mb-0.5 block text-[10px] font-bold text-slate-600">
+                                                TE riêng
+                                              </label>
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                placeholder={`${rt.maxChildren ?? 1}`}
+                                                value={editUnitForm.maxChildren}
+                                                onChange={(e) =>
+                                                  setEditUnitForm({
+                                                    ...editUnitForm,
+                                                    maxChildren: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                              />
+                                            </div>
+                                            <div>
+                                              <label className="mb-0.5 block text-[10px] font-bold text-teal-800">
+                                                Tối đa riêng
+                                              </label>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                placeholder={`${rtEffectiveGuests}`}
+                                                value={editUnitForm.maxGuests}
+                                                onChange={(e) =>
+                                                  setEditUnitForm({
+                                                    ...editUnitForm,
+                                                    maxGuests: e.target.value,
+                                                  })
+                                                }
+                                                className="w-full rounded border border-teal-300 px-2 py-1 text-xs font-semibold"
+                                              />
+                                            </div>
+                                          </div>
+                                          <div className="flex justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingUnitTarget(null)}
+                                              className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                                            >
+                                              Hủy
+                                            </button>
+                                            <Button
+                                              type="submit"
+                                              disabled={submitting}
+                                              className="px-2.5 py-1 text-xs"
+                                            >
+                                              Lưu
+                                            </Button>
+                                          </div>
+                                        </form>
+                                      )}
 
                                       <div className="mt-2 space-y-1.5">
                                         {(unit.ratePackages || []).map((pkg) => {
