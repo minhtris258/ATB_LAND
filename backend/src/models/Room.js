@@ -62,6 +62,10 @@ const roomUnitSchema = new mongoose.Schema(
     floor: { type: Number, default: 1 },
     area: { type: Number, min: 8, default: null },
     viewType: { type: String, trim: true, default: '' },
+    // Sức chứa riêng cho từng phòng (nếu để null sẽ kế thừa từ hạng phòng Room)
+    maxAdults: { type: Number, min: 1, default: null },
+    maxChildren: { type: Number, min: 0, default: null },
+    maxGuests: { type: Number, min: 1, default: null },
     extraFeatures: [{ type: String, trim: true }],
     status: {
       type: String,
@@ -99,6 +103,7 @@ const roomSchema = new mongoose.Schema(
     area: { type: Number, required: true, min: 8 },
     maxAdults: { type: Number, default: 2, min: 1 },
     maxChildren: { type: Number, default: 1, min: 0 },
+    maxGuests: { type: Number, default: null, min: 1 },
     bedType: { type: String, trim: true, default: '1 Giường đôi King' },
     viewType: { type: String, trim: true, default: 'Hướng thành phố' },
     roomUnits: { type: [roomUnitSchema], default: [] },
@@ -123,8 +128,15 @@ const roomSchema = new mongoose.Schema(
   }
 );
 
-roomSchema.index({ accommodationId: 1, status: 1 });
+roomSchema.virtual('effectiveMaxGuests').get(function () {
+  if (this.maxGuests != null) return Number(this.maxGuests);
+  return Number(this.maxAdults || 2) + Number(this.maxChildren || 0);
+});
+
+roomSchema.index({ accommodationId: 1, status: 1, roomType: 1 });
+roomSchema.index({ accommodationId: 1, maxAdults: 1, maxGuests: 1 });
 roomSchema.index({ 'roomUnits.roomNumber': 1 });
+roomSchema.index({ 'roomUnits.maxGuests': 1, 'roomUnits.maxAdults': 1 });
 roomSchema.index({ 'roomUnits.ratePackages.bookingMode': 1, 'roomUnits.ratePackages.price': 1 });
 
 export default mongoose.model('Room', roomSchema);

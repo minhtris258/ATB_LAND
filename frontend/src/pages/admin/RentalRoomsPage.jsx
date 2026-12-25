@@ -11,6 +11,7 @@ import {
   User,
   Home,
   EyeOff,
+  Users,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
@@ -74,6 +75,7 @@ const INITIAL_FORM = {
   electricityPrice: 3500,
   waterPrice: 25000,
   area: 25,
+  maxOccupants: 2,
   totalRooms: 1,
   availableRooms: 1,
   status: 'ACTIVE',
@@ -373,6 +375,7 @@ export default function RentalRoomsPage() {
       electricityPrice: Number(row.pricing?.electricityPrice ?? 3500),
       waterPrice: Number(row.pricing?.waterPrice ?? 25000),
       area: Number(row.specs?.area ?? 25),
+      maxOccupants: Math.max(1, Number(row.specs?.maxOccupants ?? 2)),
       totalRooms: total,
       availableRooms: avail,
       status: row.status || 'ACTIVE',
@@ -427,6 +430,7 @@ export default function RentalRoomsPage() {
     try {
       const totalRooms = Math.max(1, Number(form.totalRooms || 1));
       const availableRooms = Math.min(totalRooms, Math.max(0, Number(form.availableRooms ?? 0)));
+      const maxOccupants = Math.max(1, Number(form.maxOccupants || 2));
 
       const cleanMedia = normalizeMediaList(form.media, form.title.trim())
         .filter((m) => typeof m.url === 'string' && !m.url.startsWith('blob:'))
@@ -467,6 +471,7 @@ export default function RentalRoomsPage() {
         },
         specs: {
           area: Number(form.area),
+          maxOccupants,
           totalRooms,
           availableRooms,
         },
@@ -609,12 +614,13 @@ export default function RentalRoomsPage() {
       ),
     },
     {
-      header: 'Số phòng',
+      header: 'Số phòng & Khách',
       render: (row) => {
         const avail = Number(row.specs?.availableRooms ?? 0);
         const total = row.specs?.totalRooms;
+        const maxGuests = Number(row.specs?.maxOccupants ?? 2);
         return (
-          <div className="whitespace-nowrap">
+          <div className="space-y-1 whitespace-nowrap">
             <span
               className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold ${avail > 0
                 ? 'bg-teal-50/80 text-teal-800 ring-1 ring-inset ring-teal-200/70'
@@ -624,6 +630,10 @@ export default function RentalRoomsPage() {
               Trống {avail}
               {total ? ` / ${total}` : ''} phòng
             </span>
+            <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600">
+              <Users size={11} className="text-teal-700" />
+              <span>Tối đa {maxGuests} khách</span>
+            </div>
           </div>
         );
       },
@@ -799,7 +809,7 @@ export default function RentalRoomsPage() {
                 {editingId ? 'Chỉnh sửa bài đăng phòng trọ / căn hộ' : 'Đăng phòng trọ / căn hộ mới'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Điền đầy đủ thông tin cơ bản, mức giá minh bạch, caption &amp; chọn ảnh hiển thị và tình trạng số phòng.
+                Điền đầy đủ thông tin cơ bản, mức giá minh bạch, số khách tối đa, caption &amp; chọn ảnh hiển thị và tình trạng số phòng.
               </p>
             </div>
             <button
@@ -934,11 +944,11 @@ export default function RentalRoomsPage() {
                 Quy mô &amp; Tình trạng phòng trống
               </h3>
               <p className="text-[11px] text-slate-500">
-                Cập nhật chính xác tổng số phòng hiện có và số phòng đang trống sẵn sàng bàn giao ngay.
+                Cập nhật diện tích, số khách tối đa, tổng số phòng hiện có và số phòng đang trống sẵn sàng bàn giao ngay.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
                   Diện tích sử dụng (m²) *
@@ -954,6 +964,24 @@ export default function RentalRoomsPage() {
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
                   Diện tích thông thủy của 1 phòng/căn hộ tiêu chuẩn.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-teal-900">
+                  Số khách tối đa *
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  placeholder="VD: 2"
+                  value={form.maxOccupants}
+                  onChange={(e) => setForm({ ...form, maxOccupants: e.target.value })}
+                  className="w-full rounded-xl border border-teal-300 bg-white px-3.5 py-2 text-sm font-bold text-teal-800"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Dùng cho bộ lọc tìm kiếm theo số người.
                 </p>
               </div>
 
