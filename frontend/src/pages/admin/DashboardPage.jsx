@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Building2,
   Hotel,
@@ -11,6 +12,10 @@ import {
   CalendarCheck,
   Star,
   Users,
+  BadgePercent,
+  TicketPercent,
+  ArrowRight,
+  ShieldCheck,
 } from 'lucide-react';
 import StatCard from '../../components/ui/StatCard';
 import { useAsyncData } from '../../hooks/useAsyncData';
@@ -47,22 +52,29 @@ export default function DashboardPage() {
     window.addEventListener('atb-bg-change', syncBgMode);
     return () => window.removeEventListener('atb-bg-change', syncBgMode);
   }, []);
+
   const { data, loading, error } = useAsyncData(async () => {
-    const [accRes, rentalRes, amenitiesRes, bookingsRes, ratingsRes] = await Promise.all([
-      api.accommodations.getAll(),
-      api.rentalRooms.getAll(),
-      api.amenities.getAll(),
-      api.bookings.getAll(),
-      api.ratings.getAll(),
-    ]);
+    const [accRes, rentalRes, amenitiesRes, bookingsRes, ratingsRes, promoRes, voucherRes] =
+      await Promise.all([
+        api.accommodations.getAll({ includeInactive: true }),
+        api.rentalRooms.getAll({ includeInactive: true }),
+        api.amenities.getAll(),
+        api.bookings.getAll(),
+        api.ratings.getAll(),
+        api.promotions.getAll().catch(() => ({ data: [] })),
+        api.vouchers.getAll().catch(() => ({ data: [] })),
+      ]);
 
     const accommodations = accRes.data || [];
     const rentalRooms = rentalRes.data || [];
     const bookings = bookingsRes.data || [];
+    const promotions = promoRes.data || [];
+    const vouchers = voucherRes.data || [];
 
     let hotelCount = 0;
     let resortCount = 0;
     let homestayCount = 0;
+    let villaCount = 0;
     let stayRoomsTotal = 0;
     let sumDefaultProfitRate = 0;
 
@@ -92,6 +104,8 @@ export default function DashboardPage() {
           grossRevenue: 0,
           hostEarnings: 0,
           platformProfit: 0,
+          platformDiscount: 0,
+          hostDiscount: 0,
         });
       }
       return hostMap.get(id);
@@ -102,6 +116,7 @@ export default function DashboardPage() {
       if (cat === 'HOTEL') hotelCount += 1;
       else if (cat === 'RESORT') resortCount += 1;
       else if (cat === 'HOMESTAY') homestayCount += 1;
+      else if (cat === 'VILLA') villaCount += 1;
 
       const roomsInAcc = Number(acc.specs?.totalRoomsCount || 0);
       const defaultRate = Number(acc.pricing?.defaultProfitPercent ?? 10);
@@ -129,6 +144,8 @@ export default function DashboardPage() {
     let totalCustomerRevenue = 0;
     let totalHostSubtotal = 0;
     let totalPlatformProfit = 0;
+    let totalPlatformDiscount = 0;
+    let totalHostDiscount = 0;
 
     for (const b of bookings) {
       if (b.bookingType === 'VIEWING') {
@@ -137,7 +154,7 @@ export default function DashboardPage() {
       }
 
       stayBookingsCount += 1;
-      if (b.status === 'CANCELLED') continue;
+      if (b.status === 'CANCELLED' || b.status === 'REJECTED') continue;
 
       const fallbackCustomerTotal =
         b.stayBookingMode === 'HOURLY'
@@ -161,9 +178,14 @@ export default function DashboardPage() {
           ? Number(b.profitSummary.platformProfit)
           : Math.max(0, customerTotal - hostSubtotal);
 
+      const platformDiscount = Number(b.profitSummary?.platformDiscountTotal || 0);
+      const hostDiscount = Number(b.profitSummary?.hostDiscountTotal || 0);
+
       totalCustomerRevenue += customerTotal;
       totalHostSubtotal += hostSubtotal;
       totalPlatformProfit += platformProfit;
+      totalPlatformDiscount += platformDiscount;
+      totalHostDiscount += hostDiscount;
 
       const accRef = b.accommodationId;
       const hostObj = typeof accRef === 'object' ? accRef?.hostId : null;
@@ -178,6 +200,8 @@ export default function DashboardPage() {
         hostEntry.grossRevenue += customerTotal;
         hostEntry.hostEarnings += hostSubtotal;
         hostEntry.platformProfit += platformProfit;
+        hostEntry.platformDiscount += platformDiscount;
+        hostEntry.hostDiscount += hostDiscount;
       }
     }
 
@@ -193,8 +217,8 @@ export default function DashboardPage() {
         const avgConfiguredRate =
           h.profitRates.length > 0
             ? Number(
-              (h.profitRates.reduce((sum, r) => sum + r, 0) / h.profitRates.length).toFixed(1)
-            )
+                (h.profitRates.reduce((sum, r) => sum + r, 0) / h.profitRates.length).toFixed(1)
+              )
             : 0;
 
         const actualProfitPercent =
@@ -210,10 +234,16 @@ export default function DashboardPage() {
       })
       .sort((a, b) => b.platformProfit - a.platformProfit || b.totalRooms - a.totalRooms);
 
+    const activePromotionsCount = promotions.filter((p) => p.isActive).length;
+    const activeVouchersCount = vouchers.filter((v) => v.isActive).length;
+    const voucherUsedTotal = vouchers.reduce((s, v) => s + Number(v.usedCount || 0), 0);
+
     return {
       totalCustomerRevenue,
       totalHostSubtotal,
       totalPlatformProfit,
+      totalPlatformDiscount,
+      totalHostDiscount,
       effectiveProfitMarginPercent,
       totalRoomsSystem: stayRoomsTotal + rentalUnitsTotal,
       stayRoomsTotal,
@@ -222,12 +252,16 @@ export default function DashboardPage() {
       hotelCount,
       resortCount,
       homestayCount,
+      villaCount,
       rentalRoomsCount: rentalRooms.length,
       stayBookingsCount,
       viewingBookingsCount,
       amenitiesCount: amenitiesRes.total ?? amenitiesRes.data?.length ?? 0,
       avgRating: ratingsRes.summary?.averageRating ?? 0,
       totalReviews: ratingsRes.summary?.totalReviews ?? 0,
+      activePromotionsCount,
+      activeVouchersCount,
+      voucherUsedTotal,
       hostPerformance,
     };
   }, []);
@@ -236,21 +270,69 @@ export default function DashboardPage() {
     return <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</div>;
   }
 
+  const totalProps = Math.max(1, (data?.accommodationsCount || 0) + (data?.rentalRoomsCount || 0));
+  const distribution = [
+    { label: 'Khách sạn', value: data?.hotelCount || 0, color: 'bg-teal-600' },
+    { label: 'Resort', value: data?.resortCount || 0, color: 'bg-sky-500' },
+    { label: 'Homestay', value: data?.homestayCount || 0, color: 'bg-emerald-500' },
+    { label: 'Villa', value: data?.villaCount || 0, color: 'bg-indigo-500' },
+    { label: 'Phòng trọ & Căn hộ', value: data?.rentalRoomsCount || 0, color: 'bg-amber-500' },
+  ];
+
   return (
     <div className="space-y-6">
+      {/* Banner điều hành nhanh */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 p-5 text-white shadow-sm lg:flex-row lg:items-center">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
+            <ShieldCheck size={13} />
+            Trung tâm điều hành ATB LAND
+          </div>
+          <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+            Tổng quan doanh thu, ưu đãi &amp; đối soát đối tác
+          </h1>
+          <p className="text-xs text-slate-300">
+            Theo dõi lợi nhuận thực nhận của nền tảng, tách bạch chi phí ưu đãi/voucher giữa Admin (Sàn chịu) và Host.
+          </p>
+        </div>
 
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/admin/promotions"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-teal-500"
+          >
+            <BadgePercent size={15} />
+            Ưu đãi ({data?.activePromotionsCount ?? 0})
+          </Link>
+          <Link
+            to="/admin/vouchers"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition hover:bg-white/20"
+          >
+            <TicketPercent size={15} />
+            Voucher ({data?.activeVouchersCount ?? 0})
+          </Link>
+          <Link
+            to="/admin/bookings"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-slate-900 transition hover:bg-slate-100"
+          >
+            <span>Đặt phòng</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </div>
 
       {/* Hàng 1: Báo cáo Doanh thu & Lợi nhuận nền tảng */}
       <div>
         <h2
-          className={`mb-3 text-xs font-bold uppercase tracking-wider ${isImageBg ? 'text-white drop-shadow-xs' : 'text-slate-500'
-            }`}
+          className={`mb-3 text-xs font-bold uppercase tracking-wider ${
+            isImageBg ? 'text-white drop-shadow-xs' : 'text-slate-500'
+          }`}
         >
           Báo cáo Doanh thu &amp; Lợi nhuận nền tảng
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Tổng doanh thu khách đặt"
+            title="Tổng doanh thu khách trả"
             value={loading ? '...' : formatVND(data?.totalCustomerRevenue)}
             subtitle={`${data?.stayBookingsCount ?? 0} đơn lưu trú • ${data?.viewingBookingsCount ?? 0} lịch xem trọ`}
             icon={<Wallet size={20} />}
@@ -258,17 +340,17 @@ export default function DashboardPage() {
           <StatCard
             title="Lợi nhuận nền tảng ATB"
             value={loading ? '...' : formatVND(data?.totalPlatformProfit)}
-            subtitle={`Tỷ suất lợi nhuận TB: +${data?.effectiveProfitMarginPercent ?? 0}%`}
+            subtitle={`Tỷ suất TB: +${data?.effectiveProfitMarginPercent ?? 0}% (sau trừ ưu đãi sàn)`}
             icon={<TrendingUp size={20} />}
           />
           <StatCard
             title="Doanh thu trả về Hosts"
             value={loading ? '...' : formatVND(data?.totalHostSubtotal)}
-            subtitle={`Từ ${data?.hostPerformance?.length ?? 0} chủ cơ sở / đối tác`}
+            subtitle={`Từ ${data?.hostPerformance?.length ?? 0} đối tác Host`}
             icon={<Percent size={20} />}
           />
           <StatCard
-            title="Điểm đánh giá trung bình"
+            title="Đánh giá & Hài lòng"
             value={loading ? '...' : `${data?.avgRating} ★`}
             subtitle={`${data?.totalReviews ?? 0} đánh giá • ${data?.amenitiesCount ?? 0} tiện ích`}
             icon={<Star size={20} />}
@@ -276,15 +358,21 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Hàng 2: Thống kê Tổng số phòng, Khách sạn, Resort, Homestay & Phòng trọ */}
-      <div>
-        <h2
-          className={`mb-3 text-xs font-bold uppercase tracking-wider ${isImageBg ? 'text-white drop-shadow-xs' : 'text-slate-500'
-            }`}
-        >
-          Thống kê Quỹ phòng &amp; Loại hình cơ sở
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Hàng 2: Ưu đãi / Voucher & Phân bổ quỹ phòng */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
+          <StatCard
+            title="Chi phí ưu đãi & Voucher sàn chịu"
+            value={loading ? '...' : formatVND(data?.totalPlatformDiscount)}
+            subtitle="Không làm thay đổi tiền Host nhận"
+            icon={<BadgePercent size={20} />}
+          />
+          <StatCard
+            title="Chi phí ưu đãi Host tự chịu"
+            value={loading ? '...' : formatVND(data?.totalHostDiscount)}
+            subtitle={`${data?.voucherUsedTotal ?? 0} lượt voucher đã sử dụng`}
+            icon={<TicketPercent size={20} />}
+          />
           <StatCard
             title="Tổng số phòng toàn web"
             value={loading ? '...' : data?.totalRoomsSystem}
@@ -292,33 +380,44 @@ export default function DashboardPage() {
             icon={<DoorOpen size={20} />}
           />
           <StatCard
-            title="Khách sạn (Hotel)"
-            value={loading ? '...' : data?.hotelCount}
-            subtitle="Cơ sở khách sạn"
-            icon={<Hotel size={20} />}
-          />
-          <StatCard
-            title="Khu nghỉ dưỡng (Resort)"
-            value={loading ? '...' : data?.resortCount}
-            subtitle="Cơ sở resort"
-            icon={<Palmtree size={20} />}
-          />
-          <StatCard
-            title="Homestay"
-            value={loading ? '...' : data?.homestayCount}
-            subtitle={`Tổng ${data?.accommodationsCount ?? 0} cơ sở ngắn hạn`}
+            title="Cơ sở đang vận hành"
+            value={loading ? '...' : (data?.accommodationsCount || 0) + (data?.rentalRoomsCount || 0)}
+            subtitle={`${data?.hotelCount ?? 0} KS • ${data?.resortCount ?? 0} Resort • ${data?.homestayCount ?? 0} Homestay`}
             icon={<Building2 size={20} />}
           />
-          <StatCard
-            title="Phòng trọ & Căn hộ"
-            value={loading ? '...' : data?.rentalRoomsCount}
-            subtitle={`${data?.rentalUnitsTotal ?? 0} phòng đang trống`}
-            icon={<Home size={20} />}
-          />
+        </div>
+
+        {/* Biểu đồ thanh tỷ trọng loại hình */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <h3 className="text-sm font-bold text-slate-900">Tỷ trọng loại hình trên hệ thống</h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Phân bổ theo tổng số cơ sở lưu trú &amp; căn hộ cho thuê
+          </p>
+          <div className="mt-4 space-y-3">
+            {distribution.map((item) => {
+              const pct = Math.round((item.value / totalProps) * 100);
+              return (
+                <div key={item.label}>
+                  <div className="mb-1 flex justify-between text-xs font-semibold text-slate-700">
+                    <span>{item.label}</span>
+                    <span>
+                      {item.value} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full ${item.color}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Hàng 3: Bảng chi tiết Doanh thu & % Lợi nhuận thu được từ từng Host */}
+      {/* Hàng 3: Bảng chi tiết Doanh thu & Đối soát ưu đãi theo từng Host */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -327,10 +426,10 @@ export default function DashboardPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Báo cáo Doanh thu &amp; % Lợi nhuận theo từng Host
+                Đối soát Doanh thu, Ưu đãi &amp; % Lợi nhuận theo Host
               </h2>
               <p className="text-xs text-slate-500">
-                Tổng hợp số lượng cơ sở, quỹ phòng, tổng tiền khách thanh toán và phần hoa hồng web thu được
+                Tách bạch rõ khoản giảm giá do Sàn tài trợ và khoản Host tự chịu
               </p>
             </div>
           </div>
@@ -348,24 +447,25 @@ export default function DashboardPage() {
                 <th className="px-4 py-3">Chủ cơ sở (Host)</th>
                 <th className="px-4 py-3">Loại hình</th>
                 <th className="px-4 py-3 text-center">Cơ sở / Trọ</th>
-                <th className="px-4 py-3 text-center">Tổng phòng</th>
                 <th className="px-4 py-3 text-center">Số đơn</th>
-                <th className="px-4 py-3 text-right">Tổng doanh thu</th>
-                <th className="px-4 py-3 text-right">Phần trả Host</th>
+                <th className="px-4 py-3 text-right">Khách trả</th>
+                <th className="px-4 py-3 text-right">Sàn tài trợ</th>
+                <th className="px-4 py-3 text-right">Host chịu</th>
+                <th className="px-4 py-3 text-right">Trả về Host</th>
                 <th className="px-4 py-3 text-center">% Lợi nhuận</th>
-                <th className="px-4 py-3 text-right">Lợi nhuận ATB thu</th>
+                <th className="px-4 py-3 text-right">Lợi nhuận ATB</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
                     Đang tổng hợp số liệu báo cáo...
                   </td>
                 </tr>
               ) : (data?.hostPerformance || []).length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
                     Chưa có dữ liệu Host hoặc đơn đặt phòng.
                   </td>
                 </tr>
@@ -378,10 +478,11 @@ export default function DashboardPage() {
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${host.businessType === 'ENTERPRISE'
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          host.businessType === 'ENTERPRISE'
                             ? 'bg-indigo-50 text-indigo-700'
                             : 'bg-slate-100 text-slate-700'
-                          }`}
+                        }`}
                       >
                         {host.businessType === 'ENTERPRISE' ? 'Doanh nghiệp' : 'Cá nhân'}
                       </span>
@@ -389,14 +490,17 @@ export default function DashboardPage() {
                     <td className="px-4 py-3 text-center text-slate-700">
                       {host.accommodationsCount} CS • {host.rentalRoomsCount} trọ
                     </td>
-                    <td className="px-4 py-3 text-center font-semibold text-slate-800">
-                      {host.totalRooms}
-                    </td>
                     <td className="px-4 py-3 text-center text-slate-700">{host.bookingsCount}</td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-900">
                       {formatVND(host.grossRevenue)}
                     </td>
-                    <td className="px-4 py-3 text-right text-slate-600">
+                    <td className="px-4 py-3 text-right text-blue-700">
+                      {formatVND(host.platformDiscount)}
+                    </td>
+                    <td className="px-4 py-3 text-right text-amber-700">
+                      {formatVND(host.hostDiscount)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-medium text-slate-700">
                       {formatVND(host.hostEarnings)}
                     </td>
                     <td className="px-4 py-3 text-center">

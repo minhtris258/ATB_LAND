@@ -51,4 +51,8 @@ export const userApi = {
   remove(id) {
     return request(`/users/${id}`, { method: 'DELETE' });
   },
+  getHostPromotionSummary(hostId = '') {
+  const params = hostId ? { hostId } : undefined;
+  return request('/users/host-promotion-summary', { params });
+},
 };

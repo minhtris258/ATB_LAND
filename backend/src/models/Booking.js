@@ -49,11 +49,41 @@ const bookingSchema = new mongoose.Schema(
     },
 
     // Tổng kết lợi nhuận của website trên đơn đặt phòng này
+    appliedPromotions: [
+      {
+        promotionId: { type: mongoose.Schema.Types.ObjectId, ref: "Promotion" },
+        name: { type: String, default: "" },
+        ownerType: { type: String, enum: ["ADMIN", "HOST"] },
+        costBearer: { type: String, enum: ["PLATFORM", "HOST"] },
+        discountAmount: { type: Number, default: 0 },
+      },
+    ],
+    appliedVoucher: {
+      voucherId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Voucher",
+        default: null,
+      },
+      code: { type: String, default: "" },
+      ownerType: { type: String, enum: ["ADMIN", "HOST", null], default: null },
+      costBearer: {
+        type: String,
+        enum: ["PLATFORM", "HOST", null],
+        default: null,
+      },
+      discountAmount: { type: Number, default: 0 },
+    },
+
+    // Cập nhật lại profitSummary
     profitSummary: {
       profitPercent: { type: Number, default: 0 },
-      hostSubtotal: { type: Number, default: 0 }, // Tiền phòng gốc (phần của chủ nhà)
-      platformProfit: { type: Number, default: 0 }, // Tiền lợi nhuận web ăn được
-      customerTotal: { type: Number, default: 0 }, // Tổng tiền khách thanh toán (đã cộng lợi nhuận vào giá phòng)
+      originalHostSubtotal: { type: Number, default: 0 }, // Giá gốc phòng (chưa giảm)
+      originalCustomerTotal: { type: Number, default: 0 }, // Tổng giá khách (đã cộng lợi nhuận, chưa giảm)
+      hostDiscountTotal: { type: Number, default: 0 }, // Tổng tiền giảm do HOST chịu
+      platformDiscountTotal: { type: Number, default: 0 }, // Tổng tiền giảm do ADMIN/PLATFORM chịu
+      hostSubtotal: { type: Number, default: 0 }, // Tiền thực nhận của Host
+      platformProfit: { type: Number, default: 0 }, // Lợi nhuận thực nhận của Web
+      customerTotal: { type: Number, default: 0 }, // Tiền khách thực trả cuối cùng
     },
 
     guestId: {

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import {
   Building2,
   House,
@@ -5,7 +6,9 @@ import {
   Wallet,
   Percent,
   CalendarCheck,
-  Star,
+  BadgePercent,
+  TicketPercent,
+  ArrowRight,
 } from 'lucide-react';
 import StatCard from '../../components/ui/StatCard';
 import { useAsyncData } from '../../hooks/useAsyncData';
@@ -20,11 +23,13 @@ export default function HostOverviewPage() {
     const currentUserId = String(user?.id || user?._id || '');
     const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
 
-    const [accRes, rentalRes, bookingsRes, ratingsRes] = await Promise.all([
+    const [accRes, rentalRes, bookingsRes, ratingsRes, promoRes, voucherRes] = await Promise.all([
       api.accommodations.getMine(),
       api.rentalRooms.getMine(),
       api.bookings.getAll().catch(() => ({ data: [] })),
       api.ratings.getAll().catch(() => ({ data: [], summary: {} })),
+      api.promotions.getAll().catch(() => ({ data: [] })),
+      api.vouchers.getAll().catch(() => ({ data: [] })),
     ]);
 
     const myAccs = (accRes.data || []).filter((a) => {
@@ -51,6 +56,8 @@ export default function HostOverviewPage() {
     let grossCustomer = 0;
     let hostNet = 0;
     let platformFee = 0;
+    let hostDiscountCost = 0;
+    let platformDiscountSupport = 0;
     let stayCount = 0;
     let viewingCount = 0;
 
@@ -60,7 +67,7 @@ export default function HostOverviewPage() {
         continue;
       }
       stayCount += 1;
-      if (b.status === 'CANCELLED') continue;
+      if (b.status === 'CANCELLED' || b.status === 'REJECTED') continue;
 
       const total = Number(
         b.profitSummary?.customerTotal ??
@@ -84,11 +91,27 @@ export default function HostOverviewPage() {
       grossCustomer += total;
       hostNet += subtotal;
       platformFee += fee;
+      hostDiscountCost += Number(b.profitSummary?.hostDiscountTotal || 0);
+      platformDiscountSupport += Number(b.profitSummary?.platformDiscountTotal || 0);
     }
 
     const stayRooms = myAccs.reduce((s, a) => s + Number(a.specs?.totalRoomsCount || 0), 0);
     const rentalUnits = myRentals.reduce((s, r) => s + Number(r.specs?.availableRooms || 0), 0);
     const defaultRate = user?.hostProfile?.defaultProfitPercent ?? 10;
+
+    const myPromotionsCount = (promoRes.data || []).filter(
+      (p) =>
+        p.ownerType === 'HOST' &&
+        (!currentUserId ||
+          String(typeof p.hostId === 'object' ? p.hostId?._id : p.hostId) === currentUserId)
+    ).length;
+
+    const assignedVouchersCount = (voucherRes.data || []).filter(
+      (v) =>
+        v.assignedHostId &&
+        String(typeof v.assignedHostId === 'object' ? v.assignedHostId?._id : v.assignedHostId) ===
+          currentUserId
+    ).length;
 
     return {
       accCount: myAccs.length,
@@ -99,10 +122,14 @@ export default function HostOverviewPage() {
       grossCustomer,
       hostNet,
       platformFee,
+      hostDiscountCost,
+      platformDiscountSupport,
       stayCount,
       viewingCount,
       defaultRate,
       avgRating: ratingsRes.summary?.averageRating ?? 0,
+      myPromotionsCount,
+      assignedVouchersCount,
     };
   }, [user?.id, user?._id, user?.role]);
 
@@ -112,7 +139,39 @@ export default function HostOverviewPage() {
 
   return (
     <div className="space-y-6">
-     
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 p-5 text-white shadow-sm lg:flex-row lg:items-center">
+        <div className="space-y-1">
+          <h1 className="text-lg font-extrabold sm:text-xl">
+            Xin chào, {user?.fullName || 'Chủ cơ sở'}
+          </h1>
+          <p className="text-xs text-slate-300">
+            Ưu đãi do Sàn tung ra không làm đổi tiền Host nhận. Ưu đãi do Host tung ra sẽ khấu trừ vào phần Host.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/host/promotions"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-500"
+          >
+            <BadgePercent size={15} />
+            Ưu đãi của tôi ({data?.myPromotionsCount ?? 0})
+          </Link>
+          <Link
+            to="/host/vouchers"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-white ring-1 ring-white/20 hover:bg-white/20"
+          >
+            <TicketPercent size={15} />
+            Voucher cấp ({data?.assignedVouchersCount ?? 0})
+          </Link>
+          <Link
+            to="/host/bookings"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
+          >
+            <span>Đơn đặt</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -128,20 +187,26 @@ export default function HostOverviewPage() {
           icon={<Percent size={20} />}
         />
         <StatCard
+          title="Ưu đãi Host tự chịu"
+          value={loading ? '...' : formatVND(data?.hostDiscountCost)}
+          subtitle={`Sàn hỗ trợ: ${formatVND(data?.platformDiscountSupport ?? 0)}`}
+          icon={<BadgePercent size={20} />}
+        />
+        <StatCard
+          title="Đơn đặt & Lịch hẹn"
+          value={loading ? '...' : `${data?.stayCount ?? 0} đơn`}
+          subtitle={`${data?.viewingCount ?? 0} lịch hẹn xem • ${data?.avgRating ?? 0}★`}
+          icon={<CalendarCheck size={20} />}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <StatCard
           title="Tổng quỹ phòng"
           value={loading ? '...' : data?.totalRooms}
           subtitle={`${data?.stayRooms ?? 0} phòng lưu trú + ${data?.rentalUnits ?? 0} phòng trọ`}
           icon={<DoorOpen size={20} />}
         />
-        <StatCard
-          title="Đơn đặt & Lịch hẹn"
-          value={loading ? '...' : `${data?.stayCount ?? 0} đơn`}
-          subtitle={`${data?.viewingCount ?? 0} lịch hẹn xem phòng • ${data?.avgRating ?? 0}★`}
-          icon={<CalendarCheck size={20} />}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard
           title="Khách sạn / Resort / Homestay"
           value={loading ? '...' : data?.accCount}

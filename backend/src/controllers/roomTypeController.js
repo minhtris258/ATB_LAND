@@ -5,10 +5,8 @@ import {
   resolveProfitPercent,
   enrichRoomWithCustomerPrices,
 } from '../utils/pricingHelper.js';
+import { findApplicablePromotions } from '../utils/promotionHelper.js';
 
-/**
- * Đồng bộ lại giá khởi điểm (pricing.minNightlyPrice) và tổng số phòng (specs.totalRoomsCount)
- */
 export async function syncAccommodationMetrics(accommodationId) {
   const [accommodation, activeRooms] = await Promise.all([
     Accommodation.findById(accommodationId),
@@ -46,9 +44,6 @@ export async function syncAccommodationMetrics(accommodationId) {
   }
 }
 
-/**
- * Lấy danh sách các hạng phòng của 1 cơ sở lưu trú (có thể lọc theo ?roomType=)
- */
 export async function getRoomTypesByAccommodation(req, res) {
   try {
     const { accommodationId } = req.params;
@@ -71,16 +66,24 @@ export async function getRoomTypesByAccommodation(req, res) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy cơ sở lưu trú.' });
     }
 
-    const enriched = list.map((r) => enrichRoomWithCustomerPrices(r, accommodation));
+    const enriched = await Promise.all(
+      list.map(async (r) => {
+        const base = enrichRoomWithCustomerPrices(r, accommodation);
+        const activePromotions = await findApplicablePromotions({
+          accommodationId: accommodation._id,
+          roomId: r._id,
+          hostId: accommodation.hostId,
+        }).catch(() => []);
+        return { ...base, activePromotions };
+      })
+    );
+
     res.json({ success: true, total: enriched.length, data: enriched });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
 
-/**
- * Tạo hạng phòng mới (kèm danh sách phòng cụ thể `roomUnits` và các `ratePackages` của từng phòng)
- */
 export async function createRoomType(req, res) {
   try {
     const { accommodationId } = req.params;
@@ -112,9 +115,6 @@ export async function createRoomType(req, res) {
   }
 }
 
-/**
- * Cập nhật thông tin hạng phòng
- */
 export async function updateRoomType(req, res) {
   try {
     const { roomTypeId } = req.params;
@@ -143,9 +143,6 @@ export async function updateRoomType(req, res) {
   }
 }
 
-/**
- * Thêm 1 phòng cụ thể (ví dụ P.203) vào hạng phòng, kèm danh sách gói giá & dịch vụ
- */
 export async function addRoomUnitToRoomType(req, res) {
   try {
     const { roomTypeId } = req.params;
@@ -169,9 +166,6 @@ export async function addRoomUnitToRoomType(req, res) {
   }
 }
 
-/**
- * Thêm 1 gói giá & dịch vụ kèm theo mới cho 1 phòng cụ thể trong hạng phòng
- */
 export async function addRatePackageToUnit(req, res) {
   try {
     const { roomTypeId, unitId } = req.params;
@@ -200,9 +194,6 @@ export async function addRatePackageToUnit(req, res) {
   }
 }
 
-/**
- * Xóa hạng phòng
- */
 export async function deleteRoomType(req, res) {
   try {
     const { roomTypeId } = req.params;
@@ -225,10 +216,7 @@ export async function deleteRoomType(req, res) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
-/**
- * PATCH /api/room-types/:roomTypeId/units/:unitId/packages/:packageId/profit
- * Cập nhật % lợi nhuận riêng cho 1 gói giá (truyền profitPercent: null để dùng lại % mặc định của cơ sở)
- */
+
 export async function updatePackageProfit(req, res) {
   try {
     const { roomTypeId, unitId, packageId } = req.params;
@@ -243,9 +231,18 @@ export async function updatePackageProfit(req, res) {
       });
     }
 
-    const roomType = await RoomType.findById(roomTypeId);
+    const roomType = await Room.findById(roomTypeId);
     if (!roomType) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy hạng phòng.' });
+    }
+
+    const accommodation = await Accommodation.findById(roomType.accommodationId);
+    if (
+      accommodation &&
+      String(req.user?.role || '').toUpperCase() !== 'ADMIN' &&
+      accommodation.hostId.toString() !== req.user.userId
+    ) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền chỉnh sửa gói giá này.' });
     }
 
     const unit = roomType.roomUnits.id(unitId);
@@ -260,16 +257,14 @@ export async function updatePackageProfit(req, res) {
 
     pkg.profitPercent = nextProfit;
     await roomType.save();
+    await syncAccommodationMetrics(roomType.accommodationId);
 
     res.json({ success: true, data: roomType });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
-/**
- * PATCH /api/room-types/:roomTypeId/units/:unitId/packages/:packageId
- * Cập nhật thông tin gói giá (tên, chế độ đặt, giá gốc, số giờ cơ bản, phụ thu giờ thêm, dịch vụ kèm theo)
- */
+
 export async function updateRatePackageInUnit(req, res) {
   try {
     const { roomTypeId, unitId, packageId } = req.params;
@@ -349,10 +344,6 @@ export async function updateRatePackageInUnit(req, res) {
   }
 }
 
-/**
- * DELETE /api/room-types/:roomTypeId/units/:unitId/packages/:packageId
- * Xóa gói giá khỏi phòng cụ thể
- */
 export async function deleteRatePackageFromUnit(req, res) {
   try {
     const { roomTypeId, unitId, packageId } = req.params;
@@ -394,20 +385,4 @@ export async function deleteRatePackageFromUnit(req, res) {
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
-}
-function normalizeRatePackagePayload(raw = {}) {
-  const mode = String(raw.bookingMode || 'OVERNIGHT').toUpperCase();
-  const baseHours = Math.max(1, Number(raw.baseHours ?? raw.minHours ?? 2));
-  return {
-    ...raw,
-    name: String(raw.name || '').trim(),
-    bookingMode: mode,
-    baseHours: mode === 'HOURLY' ? baseHours : 2,
-    minHours: mode === 'HOURLY' ? baseHours : 2,
-    extraHourPrice: mode === 'HOURLY' ? Math.max(0, Number(raw.extraHourPrice || 0)) : 0,
-    overnightStartTime: raw.overnightStartTime || '19:00',
-    overnightEndTime: raw.overnightEndTime || '12:00',
-    minDays: mode === 'DAILY' ? Math.max(1, Number(raw.minDays || 1)) : 1,
-    price: Math.max(0, Number(raw.price || 0)),
-  };
 }

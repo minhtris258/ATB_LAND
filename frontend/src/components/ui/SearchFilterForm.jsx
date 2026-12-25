@@ -193,9 +193,15 @@ export default function SearchFilterForm({
   const handleCitySelect = (e) => {
     const nextCity = e.target.value;
     if (typeof onCityChange === 'function') {
-      onCityChange.length > 0 ? onCityChange(e) : onCityChange(nextCity);
+      if (onCityChange.length > 0) {
+        onCityChange(e);
+      } else {
+        onCityChange(nextCity);
+        onDistrictChange?.('ALL');
+      }
+    } else {
+      onDistrictChange?.('ALL');
     }
-    onDistrictChange?.('ALL');
   };
 
   const handleSubmit = (e) => {

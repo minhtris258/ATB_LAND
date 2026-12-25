@@ -20,6 +20,8 @@ import {
   Image as ImageIcon,
   Check,
   RotateCcw,
+  BadgePercent,
+  TicketPercent,
 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { cn } from '../../../lib/utils';
@@ -30,6 +32,8 @@ const MENU_ITEMS = [
   { label: 'Khách sạn & Resort', path: '/admin/accommodations', icon: Building2 },
   { label: 'Phòng trọ & Căn hộ', path: '/admin/rental-rooms', icon: House },
   { label: 'Tiện ích & Dịch vụ', path: '/admin/amenities', icon: Sparkles },
+  { label: 'Ưu đãi & Khuyến mãi', path: '/admin/promotions', icon: BadgePercent },
+  { label: 'Voucher giảm giá', path: '/admin/vouchers', icon: TicketPercent },
   { label: 'Đặt phòng & Lịch hẹn', path: '/admin/bookings', icon: CalendarCheck },
   { label: 'Đánh giá & Phản hồi', path: '/admin/ratings', icon: Star },
   { label: 'Tỷ suất % Lợi nhuận', path: '/admin/profit', icon: Percent },

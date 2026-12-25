@@ -25,4 +25,7 @@ export const bookingApi = {
       body: { status: 'CANCELLED', ...body },
     });
   },
+  previewVoucher(payload) {
+  return request('/vouchers/preview', { method: 'POST', body: payload });
+},
 };

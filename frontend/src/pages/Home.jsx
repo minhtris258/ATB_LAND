@@ -175,8 +175,73 @@ function getDetailRoute(item) {
     : `/accommodation/${identifier}`;
 }
 
+function computePromotionPricing(rawPrice, promotions = []) {
+  const basePrice = Math.max(0, Number(rawPrice || 0));
+  const list = Array.isArray(promotions) ? promotions : [];
+
+  if (basePrice <= 0 || list.length === 0) {
+    return {
+      originalPrice: basePrice,
+      discountedPrice: basePrice,
+      discountAmount: 0,
+      discountBadge: '',
+      promoName: '',
+    };
+  }
+
+  let running = basePrice;
+  let totalDiscount = 0;
+  const badges = [];
+
+  for (const promo of list) {
+    if (!promo || running <= 0) continue;
+    let d = 0;
+    if (promo.discountType === 'PERCENT') {
+      const pct = Number(promo.discountValue || 0);
+      d = (running * pct) / 100;
+      if (promo.maxDiscountAmount !== null && promo.maxDiscountAmount !== undefined) {
+        d = Math.min(d, Number(promo.maxDiscountAmount));
+      }
+      if (pct > 0) badges.push(`-${pct}%`);
+    } else {
+      d = Number(promo.discountValue || 0);
+      if (d > 0) badges.push(`-${formatVND(d)}`);
+    }
+
+    d = Math.max(0, Math.min(running, Math.round(d)));
+    running -= d;
+    totalDiscount += d;
+  }
+
+  return {
+    originalPrice: basePrice,
+    discountedPrice: Math.max(0, running),
+    discountAmount: totalDiscount,
+    discountBadge: badges[0] || (totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : ''),
+    promoName: list[0]?.name || '',
+  };
+}
+
 function normalizeAccommodation(item) {
-  const rawPrice = Number(item.pricing?.minNightlyPrice || 0);
+  const rawPrice = Number(item.pricing?.minNightlyPrice || item.minPackagePrice || 0);
+  const promoInfo = computePromotionPricing(rawPrice, item.activePromotions);
+  const serverSummary = item.promotionSummary;
+  const hasDiscount =
+    (promoInfo.discountAmount > 0 && promoInfo.discountedPrice < rawPrice) ||
+    Boolean(serverSummary && Number(serverSummary.discountAmount || 0) > 0);
+  const discountAmount =
+    promoInfo.discountAmount > 0
+      ? promoInfo.discountAmount
+      : Number(serverSummary?.discountAmount || 0);
+  const effectivePrice = hasDiscount
+    ? promoInfo.discountedPrice > 0 && promoInfo.discountedPrice < rawPrice
+      ? promoInfo.discountedPrice
+      : Math.max(0, rawPrice - discountAmount)
+    : rawPrice;
+  const discountPercent =
+    Number(serverSummary?.discountPercent || 0) ||
+    (rawPrice > 0 ? Math.round((discountAmount / rawPrice) * 100) : 0);
+
   const amenityNames = (item.amenityIds || [])
     .map((am) => (typeof am === 'object' ? am.name : ''))
     .filter(Boolean);
@@ -192,6 +257,7 @@ function normalizeAccommodation(item) {
     categoryLabel: ACCOMMODATION_CATEGORY_LABELS[catCode] || catCode,
     checkInCodes: checkInInfo.codes,
     checkInTypes: checkInInfo.labels,
+    isFeaturedHome: Boolean(item.isFeaturedHome),
     title: item.title || 'Cơ sở lưu trú',
     city: item.location?.city || '',
     district: item.location?.district || item.location?.ward || '',
@@ -203,8 +269,15 @@ function normalizeAccommodation(item) {
     ]
       .filter(Boolean)
       .join(', '),
-    price: rawPrice,
-    priceLabel: rawPrice > 0 ? `${formatVND(rawPrice)} / đêm` : 'Liên hệ giá phòng',
+    price: effectivePrice,
+    originalPrice: rawPrice,
+    hasDiscount,
+    discountAmount,
+    discountPercent,
+    discountBadge: promoInfo.discountBadge || (discountPercent > 0 ? `-${discountPercent}%` : ''),
+    promoName: promoInfo.promoName,
+    priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / đêm` : 'Liên hệ giá phòng',
+    originalPriceLabel: rawPrice > 0 ? `${formatVND(rawPrice)} / đêm` : '',
     area: Number(item.specs?.area || 30),
     stars: Number(item.specs?.starRating || 4),
     amenities: amenityNames,
@@ -226,6 +299,24 @@ function normalizeAccommodation(item) {
 
 function normalizeRentalRoom(item) {
   const monthly = Number(item.pricing?.monthlyRent || 0);
+  const promoInfo = computePromotionPricing(monthly, item.activePromotions);
+  const serverSummary = item.promotionSummary;
+  const hasDiscount =
+    (promoInfo.discountAmount > 0 && promoInfo.discountedPrice < monthly) ||
+    Boolean(serverSummary && Number(serverSummary.discountAmount || 0) > 0);
+  const discountAmount =
+    promoInfo.discountAmount > 0
+      ? promoInfo.discountAmount
+      : Number(serverSummary?.discountAmount || 0);
+  const effectivePrice = hasDiscount
+    ? promoInfo.discountedPrice > 0 && promoInfo.discountedPrice < monthly
+      ? promoInfo.discountedPrice
+      : Math.max(0, monthly - discountAmount)
+    : monthly;
+  const discountPercent =
+    Number(serverSummary?.discountPercent || 0) ||
+    (monthly > 0 ? Math.round((discountAmount / monthly) * 100) : 0);
+
   const amenityNames = (item.amenityIds || [])
     .map((am) => (typeof am === 'object' ? am.name : ''))
     .filter(Boolean);
@@ -238,6 +329,7 @@ function normalizeRentalRoom(item) {
     categoryLabel: 'Phòng trọ',
     checkInCodes: [],
     checkInTypes: [],
+    isFeaturedHome: Boolean(item.isFeaturedHome),
     rentalCategory: item.category || 'BOARDING_ROOM',
     title: item.title || 'Phòng trọ & Căn hộ',
     city: item.location?.city || '',
@@ -250,8 +342,15 @@ function normalizeRentalRoom(item) {
     ]
       .filter(Boolean)
       .join(', '),
-    price: monthly,
-    priceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : 'Liên hệ giá thuê',
+    price: effectivePrice,
+    originalPrice: monthly,
+    hasDiscount,
+    discountAmount,
+    discountPercent,
+    discountBadge: promoInfo.discountBadge || (discountPercent > 0 ? `-${discountPercent}%` : ''),
+    promoName: promoInfo.promoName,
+    priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / tháng` : 'Liên hệ giá thuê',
+    originalPriceLabel: monthly > 0 ? `${formatVND(monthly)} / tháng` : '',
     area: Number(item.specs?.area || 25),
     amenities: amenityNames,
     images:
@@ -369,6 +468,29 @@ export default function Home() {
       cancelled = true;
     };
   }, []);
+
+  const flashSaleListings = useMemo(() => {
+    return [...listings]
+      .filter((item) => item.hasDiscount && item.originalPrice > 0)
+      .sort((a, b) => {
+        const pctA = a.discountPercent || a.discountAmount / a.originalPrice;
+        const pctB = b.discountPercent || b.discountAmount / b.originalPrice;
+        return pctB - pctA || b.discountAmount - a.discountAmount;
+      })
+      .slice(0, 8);
+  }, [listings]);
+
+  const recommendedAccommodations = useMemo(() => {
+    const staysOnly = listings.filter((item) => item.entityType === 'ACCOMMODATION');
+    const featured = staysOnly.filter((item) => item.isFeaturedHome);
+    return (featured.length > 0 ? featured : staysOnly).slice(0, 8);
+  }, [listings]);
+
+  const recommendedRentalRooms = useMemo(() => {
+    const rentalsOnly = listings.filter((item) => item.entityType === 'RENTAL_ROOM');
+    const featured = rentalsOnly.filter((item) => item.isFeaturedHome);
+    return (featured.length > 0 ? featured : rentalsOnly).slice(0, 8);
+  }, [listings]);
 
   const featuredCitiesAll = useMemo(() => {
     const rawList = Array.isArray(VIETNAM_LOCALES) ? VIETNAM_LOCALES : [];
@@ -592,10 +714,8 @@ export default function Home() {
     sortBy,
   ]);
 
-  // Nhóm 2: Thuê dài hạn theo tháng (Phòng trọ & Căn hộ)
   const rooms = filteredListings.filter((item) => item.category === 'ROOM');
 
-  // Nhóm 1: Lưu trú theo đêm (Khách sạn, Homestay, Resort...)
   const allOvernightStays = useMemo(() => {
     const baseStays = filteredListings.filter((item) => item.entityType === 'ACCOMMODATION');
     if (checkInFilter === 'ALL') return baseStays;
@@ -607,7 +727,6 @@ export default function Home() {
     );
   }, [filteredListings, checkInFilter]);
 
-  // Tách riêng từng loại hình trong nhóm Lưu trú theo đêm
   const hotels = useMemo(
     () => allOvernightStays.filter((item) => item.category === 'HOTEL'),
     [allOvernightStays]
@@ -628,7 +747,6 @@ export default function Home() {
     [allOvernightStays]
   );
 
-  // Danh sách hiển thị chính của khu vực Lưu trú theo đêm theo tab loại hình đang chọn
   const stays = useMemo(() => {
     if (staySubType === 'HOTEL') return hotels;
     if (staySubType === 'HOMESTAY') return homestays;
@@ -702,7 +820,6 @@ export default function Home() {
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
             />
 
-            {/* Nhãn loại hình & trạng thái check-in cho accommodations */}
             <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
               <span className="rounded-md bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs sm:text-[11px]">
                 {item.categoryLabel}
@@ -710,6 +827,11 @@ export default function Home() {
               {isAccommodation && primaryCheckIn && (
                 <span className="rounded-md bg-teal-600/95 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-2xs backdrop-blur-xs sm:text-[11px]">
                   {primaryCheckIn}
+                </span>
+              )}
+              {item.hasDiscount && item.discountBadge && (
+                <span className="rounded-md bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs sm:text-[11px]">
+                  Ưu đãi {item.discountBadge}
                 </span>
               )}
             </div>
@@ -744,7 +866,6 @@ export default function Home() {
               {item.title}
             </h3>
 
-            {/* Các trạng thái check-in bổ sung của cơ sở lưu trú */}
             {isAccommodation && item.checkInTypes?.length > 1 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {item.checkInTypes.slice(1, 3).map((ci) => (
@@ -772,9 +893,16 @@ export default function Home() {
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5 sm:px-4 sm:py-3">
-          <span className="truncate text-xs font-extrabold text-red-700 sm:text-sm">
-            {item.priceLabel}
-          </span>
+          <div className="min-w-0">
+            <div className="truncate text-xs font-extrabold text-red-700 sm:text-sm">
+              {item.priceLabel}
+            </div>
+            {item.hasDiscount && item.originalPriceLabel && (
+              <div className="truncate text-[11px] font-medium text-slate-400 line-through">
+                {item.originalPriceLabel}
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
@@ -787,19 +915,11 @@ export default function Home() {
     );
   };
 
-  const staySubTypeCounts = {
-    ALL: allOvernightStays.length,
-    HOTEL: hotels.length,
-    HOMESTAY: homestays.length,
-    RESORT: resorts.length,
-  };
-
   const activeStaySubTypeLabel =
     STAY_SUBTYPE_TABS.find((t) => t.key === staySubType)?.label || 'Khách sạn, Homestay & Resort';
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-      {/* Toast thông báo */}
       <div className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4 sm:top-5 sm:w-full sm:max-w-sm">
         {toasts.map((t) => (
           <div
@@ -830,7 +950,6 @@ export default function Home() {
         onSearchSubmit={handleSearchSubmit}
       />
 
-      {/* 3. THÀNH PHỐ NỔI BẬT */}
       <section
         id="thanh-pho-noi-bat"
         className="border-b border-slate-200 bg-white py-8 sm:py-12 lg:py-16"
@@ -927,7 +1046,6 @@ export default function Home() {
 
       <NearbyMapSection />
 
-      {/* 4. DANH SÁCH CHỖ Ở (GIỮ 2 NHÓM: LƯU TRÚ THEO ĐÊM & THUÊ DÀI HẠN THEO THÁNG) */}
       <div
         id="danh-sach-cho-o"
         className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:space-y-14 sm:px-6 sm:py-12 lg:space-y-16 lg:px-8 lg:py-16"
@@ -938,7 +1056,88 @@ export default function Home() {
           </div>
         )}
 
-        {/* Thanh tổng hợp & sắp xếp */}
+        {/* 1. ƯU ĐÃI CHỚP NHOÁNG */}
+        {!loading && flashSaleListings.length > 0 && (
+          <section id="uu-dai-chop-nhoang" className="scroll-mt-20 sm:scroll-mt-24">
+            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-rose-500/25 pb-3.5 sm:flex-row sm:items-end">
+              <div>
+                <span className="inline-block rounded-lg bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-700 sm:text-xs">
+                  ⚡ Flash Sale • Giảm sâu nhất
+                </span>
+                <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
+                  Ưu đãi chớp nhoáng
+                </h2>
+                <p className="mt-0.5 text-xs font-semibold text-rose-700 sm:text-sm">
+                  {flashSaleListings.length} cơ sở lưu trú &amp; phòng trọ đang có mức giảm nổi bật
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+              {flashSaleListings.map(renderCard)}
+            </div>
+          </section>
+        )}
+
+        {/* 2. GỢI Ý CHO BẠN - LƯU TRÚ THEO ĐÊM */}
+        {!loading && recommendedAccommodations.length > 0 && (
+          <section id="goi-y-luu-tru" className="scroll-mt-20 sm:scroll-mt-24">
+            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-amber-500/25 pb-3.5 sm:flex-row sm:items-end">
+              <div>
+                <span className="inline-block rounded-lg bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800 sm:text-xs">
+                  ★ Admin tuyển chọn
+                </span>
+                <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
+                  Gợi ý cho bạn • Lưu trú theo đêm
+                </h2>
+                <p className="mt-0.5 text-xs font-semibold text-amber-800 sm:text-sm">
+                  Khách sạn, Homestay &amp; Resort nổi bật được đề xuất trên trang chủ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/hotels')}
+                className="cursor-pointer text-xs font-bold text-teal-700 hover:underline sm:text-sm"
+              >
+                Xem tất cả lưu trú →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+              {recommendedAccommodations.map(renderCard)}
+            </div>
+          </section>
+        )}
+
+        {/* 3. GỢI Ý CHO BẠN - PHÒNG TRỌ & CĂN HỘ */}
+        {!loading && recommendedRentalRooms.length > 0 && (
+          <section id="goi-y-phong-tro" className="scroll-mt-20 sm:scroll-mt-24">
+            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:flex-row sm:items-end">
+              <div>
+                <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-teal-800 sm:text-xs">
+                  ★ Admin tuyển chọn
+                </span>
+                <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
+                  Gợi ý cho bạn • Phòng trọ &amp; Căn hộ
+                </h2>
+                <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:text-sm">
+                  Phòng trọ, Studio &amp; Căn hộ cho thuê dài hạn đáng chú ý
+                </p>
+              </div>
+              <a
+                href="#danh-sach-rental-rooms"
+                className="text-xs font-bold text-teal-700 hover:underline sm:text-sm"
+              >
+                Xem tất cả phòng trọ →
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+              {recommendedRentalRooms.map(renderCard)}
+            </div>
+          </section>
+        )}
+
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-xs sm:p-4 md:flex-row md:items-center md:p-5">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700 sm:text-xs">
@@ -981,7 +1180,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* NHÓM 1: LƯU TRÚ THEO ĐÊM (PHÂN CHIA RIÊNG KHÁCH SẠN, HOMESTAY, RESORT) */}
         <section id="danh-sach-ks-resort" className="scroll-mt-20 space-y-8 sm:scroll-mt-24">
           <div className="flex flex-col justify-between gap-3 border-b-2 border-teal-600/25 pb-3.5 lg:flex-row lg:items-end lg:pb-4">
             <div>
@@ -989,9 +1187,7 @@ export default function Home() {
                 - Lưu trú theo đêm.
               </span>
               <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
-                {staySubType === 'ALL'
-                  ? 'Khách sạn, Homestay & Resort'
-                  : activeStaySubTypeLabel}
+                {staySubType === 'ALL' ? 'Khách sạn, Homestay & Resort' : activeStaySubTypeLabel}
               </h2>
               <p className="mt-0.5 text-xs font-semibold text-teal-700 sm:mt-1 sm:text-sm">
                 {stays.length} cơ sở lưu trú • Khách sạn ({hotels.length}) • Homestay ({homestays.length}) • Resort ({resorts.length})
@@ -1012,7 +1208,7 @@ export default function Home() {
                         : 'border-slate-200 bg-white text-slate-700 hover:border-teal-500 hover:text-teal-700'
                     }`}
                   >
-                    {tab.label} 
+                    {tab.label}
                   </button>
                 );
               })}
@@ -1074,7 +1270,6 @@ export default function Home() {
             </div>
           )}
 
-          {/* Các mục riêng biệt khi xem toàn bộ lưu trú theo đêm */}
           {!loading && staySubType === 'ALL' && allOvernightStays.length > 0 && (
             <div className="space-y-8 pt-2">
               {hotels.length > 0 && (
@@ -1212,7 +1407,6 @@ export default function Home() {
           )}
         </section>
 
-        {/* NHÓM 2: THUÊ DÀI HẠN THEO THÁNG (PHÒNG TRỌ & CĂN HỘ) */}
         <section id="danh-sach-rental-rooms" className="scroll-mt-20 sm:scroll-mt-24">
           <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/20 pb-3.5 sm:mb-6 sm:flex-row sm:items-end sm:gap-3 sm:pb-4">
             <div>
@@ -1275,7 +1469,6 @@ export default function Home() {
         </section>
       </div>
 
-      {/* 5. CAM KẾT PHÁP LÝ & DÀNH CHO CHỦ TRỌ */}
       <section
         id="danh-cho-chu-tro"
         className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-16"

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import RentalRoom from '../models/RentalRoom.js';
+import { findApplicablePromotions } from '../utils/promotionHelper.js';
 
 function toSlug(text) {
   return (
@@ -31,9 +32,7 @@ export async function getMyRentalRooms(req, res) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
-/**
- * Lấy danh sách Phòng trọ & Căn hộ (populate sẵn icon + tên tiện ích từ bảng amenities)
- */
+
 export async function getRentalRooms(req, res) {
   try {
     const {
@@ -45,6 +44,7 @@ export async function getRentalRooms(req, res) {
       sortBy,
       includeInactive,
       status,
+      featuredOnly,
     } = req.query;
 
     const isAdminRequest =
@@ -60,6 +60,10 @@ export async function getRentalRooms(req, res) {
       filter.status = 'ACTIVE';
     }
 
+    if (String(featuredOnly).toLowerCase() === 'true') {
+      filter.isFeaturedHome = true;
+    }
+
     if (city && city !== 'ALL') filter['location.city'] = city;
     if (district && district !== 'ALL') filter['location.district'] = district;
     if (category && category !== 'ALL') {
@@ -73,7 +77,6 @@ export async function getRentalRooms(req, res) {
       if (priceRange === 'OVER_6M') filter['pricing.monthlyRent'] = { $gt: 6000000 };
     }
 
-    // Lọc theo danh sách ID tiện ích được tích chọn
     if (amenityIds) {
       const ids = String(amenityIds)
         .split(',')
@@ -84,7 +87,7 @@ export async function getRentalRooms(req, res) {
       }
     }
 
-    let sortOption = { createdAt: -1 };
+    let sortOption = { isFeaturedHome: -1, createdAt: -1 };
     if (sortBy === 'price-asc') sortOption = { 'pricing.monthlyRent': 1 };
     if (sortBy === 'price-desc') sortOption = { 'pricing.monthlyRent': -1 };
     if (sortBy === 'area-desc') sortOption = { 'specs.area': -1 };
@@ -94,15 +97,53 @@ export async function getRentalRooms(req, res) {
       .populate('amenityIds', 'name slug icon group')
       .sort(sortOption);
 
-    res.json({ success: true, total: rooms.length, data: rooms });
+    const now = new Date();
+    const enrichedRooms = await Promise.all(
+      rooms.map(async (item) => {
+        const obj = item.toObject();
+        const monthlyRent = Number(obj.pricing?.monthlyRent || 0);
+
+        obj.isFeaturedHome = Boolean(obj.isFeaturedHome);
+        const promos = await findApplicablePromotions({
+          rentalRoomId: item._id,
+          hostId: item.hostId?._id || item.hostId,
+          now,
+        }).catch(() => []);
+        obj.activePromotions = promos;
+
+        let running = Math.max(0, monthlyRent);
+        let discountAmount = 0;
+        for (const p of promos) {
+          if (!p || running <= 0) continue;
+          let d =
+            p.discountType === 'PERCENT'
+              ? (running * Number(p.discountValue || 0)) / 100
+              : Number(p.discountValue || 0);
+          if (p.discountType === 'PERCENT' && p.maxDiscountAmount != null) {
+            d = Math.min(d, Number(p.maxDiscountAmount));
+          }
+          d = Math.max(0, Math.min(running, Math.round(d)));
+          running -= d;
+          discountAmount += d;
+        }
+
+        obj.promotionSummary = {
+          originalPrice: monthlyRent,
+          discountedPrice: running,
+          discountAmount,
+          discountPercent: monthlyRent > 0 ? Math.round((discountAmount / monthlyRent) * 100) : 0,
+        };
+
+        return obj;
+      })
+    );
+
+    res.json({ success: true, total: enrichedRooms.length, data: enrichedRooms });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
 
-/**
- * Chi tiết 1 phòng trọ / căn hộ
- */
 export async function getRentalRoomDetail(req, res) {
   try {
     const { idOrSlug } = req.params;
@@ -115,15 +156,24 @@ export async function getRentalRoomDetail(req, res) {
     if (!room) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy phòng trọ / căn hộ.' });
     }
-    res.json({ success: true, data: room });
+
+    const activePromotions = await findApplicablePromotions({
+      rentalRoomId: room._id,
+      hostId: room.hostId?._id || room.hostId,
+    }).catch(() => []);
+
+    res.json({
+      success: true,
+      data: {
+        ...room.toObject(),
+        activePromotions,
+      },
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 }
 
-/**
- * Host / Admin đăng phòng trọ mới (nhận mảng amenityIds được tích chọn)
- */
 export async function createRentalRoom(req, res) {
   try {
     const isAdmin = String(req.user?.role || '').toUpperCase() === 'ADMIN';
@@ -149,9 +199,6 @@ export async function createRentalRoom(req, res) {
   }
 }
 
-/**
- * Host / Admin cập nhật thông tin & tích chọn lại tiện ích phòng trọ
- */
 export async function updateRentalRoom(req, res) {
   try {
     const isAdmin = String(req.user?.role || '').toUpperCase() === 'ADMIN';
@@ -165,9 +212,13 @@ export async function updateRentalRoom(req, res) {
     }
 
     const nextPayload = { ...req.body, lastConfirmedAt: new Date() };
-    // Không cho Host tự đổi status sang ACTIVE khi sửa bài
-    if (!isAdmin && nextPayload.status === 'ACTIVE') {
-      nextPayload.status = 'PENDING';
+    if (!isAdmin) {
+      delete nextPayload.isFeaturedHome;
+      if (nextPayload.status === 'ACTIVE') {
+        nextPayload.status = 'PENDING';
+      }
+    } else if (nextPayload.isFeaturedHome !== undefined) {
+      nextPayload.isFeaturedHome = Boolean(nextPayload.isFeaturedHome);
     }
 
     const updated = await RentalRoom.findByIdAndUpdate(

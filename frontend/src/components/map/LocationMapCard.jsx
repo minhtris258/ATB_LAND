@@ -1,5 +1,24 @@
 import { useState } from 'react';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapPin, ExternalLink, Copy, Check, Navigation } from 'lucide-react';
+
+const locationPinIcon = L.divIcon({
+  className: 'location-card-pin',
+  html: `
+    <div style="
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #0f766e;
+      border: 3px solid #ffffff;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.32);
+    "></div>
+  `,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
 
 export default function LocationMapCard({
   title = 'Vị trí trên bản đồ',
@@ -17,13 +36,14 @@ export default function LocationMapCard({
     !Number.isNaN(Number(longitude)) &&
     (Number(latitude) !== 0 || Number(longitude) !== 0);
 
-  const queryParam = hasCoords
-    ? `${Number(latitude)},${Number(longitude)}`
-    : encodeURIComponent(address || title || 'Việt Nam');
+  if (!address && !hasCoords) return null;
 
-  const embedSrc = hasCoords
-    ? `https://maps.google.com/maps?q=${Number(latitude)},${Number(longitude)}&z=16&output=embed`
-    : `https://maps.google.com/maps?q=${encodeURIComponent(address || title)}&z=15&output=embed`;
+  const lat = hasCoords ? Number(latitude) : null;
+  const lng = hasCoords ? Number(longitude) : null;
+
+  const queryParam = hasCoords
+    ? `${lat},${lng}`
+    : encodeURIComponent(address || title || 'Việt Nam');
 
   const externalMapUrl = `https://www.google.com/maps/search/?api=1&query=${queryParam}`;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${queryParam}`;
@@ -38,8 +58,6 @@ export default function LocationMapCard({
       // Bỏ qua nếu trình duyệt chặn clipboard
     }
   }
-
-  if (!address && !hasCoords) return null;
 
   return (
     <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
@@ -56,7 +74,7 @@ export default function LocationMapCard({
           )}
           {hasCoords && (
             <span className="mt-1.5 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-500">
-              GPS: {Number(latitude).toFixed(6)}, {Number(longitude).toFixed(6)}
+              GPS: {lat.toFixed(6)}, {lng.toFixed(6)}
             </span>
           )}
         </div>
@@ -105,13 +123,32 @@ export default function LocationMapCard({
       </div>
 
       <div className={`relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 ${heightClass}`}>
-        <iframe
-          title={`Bản đồ - ${title}`}
-          src={embedSrc}
-          className="h-full w-full border-0"
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-        />
+        {hasCoords ? (
+          <MapContainer
+            key={`${lat},${lng}`}
+            center={[lat, lng]}
+            zoom={16}
+            scrollWheelZoom={false}
+            className="z-10 h-full w-full"
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <Marker position={[lat, lng]} icon={locationPinIcon}>
+              <Popup>
+                <div className="text-xs">
+                  <p className="font-bold text-slate-900">{title}</p>
+                  {address && <p className="mt-0.5 text-slate-600">{address}</p>}
+                </div>
+              </Popup>
+            </Marker>
+          </MapContainer>
+        ) : (
+          <div className="flex h-full items-center justify-center px-4 text-center text-xs font-medium text-slate-500">
+            Chưa có tọa độ GPS để hiển thị bản đồ. Bạn có thể bấm nút Chỉ đường bên trên để mở vị trí.
+          </div>
+        )}
       </div>
     </div>
   );

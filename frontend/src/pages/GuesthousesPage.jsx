@@ -100,12 +100,65 @@ function extractCheckInTypes(item) {
   return Array.from(new Set(candidates.map(formatCheckInBadge).filter(Boolean)));
 }
 
+function computePromotionPricing(rawPrice, promotions = []) {
+  const basePrice = Math.max(0, Number(rawPrice || 0));
+  const list = Array.isArray(promotions) ? promotions : [];
+
+  if (basePrice <= 0 || list.length === 0) {
+    return {
+      originalPrice: basePrice,
+      discountedPrice: basePrice,
+      discountAmount: 0,
+      discountBadge: '',
+      promoName: '',
+    };
+  }
+
+  let running = basePrice;
+  let totalDiscount = 0;
+  const badges = [];
+
+  for (const promo of list) {
+    if (!promo || running <= 0) continue;
+    let d = 0;
+    if (promo.discountType === 'PERCENT') {
+      const pct = Number(promo.discountValue || 0);
+      d = (running * pct) / 100;
+      if (promo.maxDiscountAmount !== null && promo.maxDiscountAmount !== undefined) {
+        d = Math.min(d, Number(promo.maxDiscountAmount));
+      }
+      if (pct > 0) badges.push(`-${pct}%`);
+    } else {
+      d = Number(promo.discountValue || 0);
+      if (d > 0) badges.push(`-${formatVND(d)}`);
+    }
+
+    d = Math.max(0, Math.min(running, Math.round(d)));
+    running -= d;
+    totalDiscount += d;
+  }
+
+  return {
+    originalPrice: basePrice,
+    discountedPrice: Math.max(0, running),
+    discountAmount: totalDiscount,
+    discountBadge: badges[0] || (totalDiscount > 0 ? `-${formatVND(totalDiscount)}` : ''),
+    promoName: list[0]?.name || '',
+  };
+}
+
 function normalizeAccommodation(item) {
   const rawTypeValue =
     item.category ?? item.type ?? item.stayType ?? item.propertyType ?? 'HOTEL';
   const stayTypeKey = normalizeStayType(rawTypeValue);
 
-  const nightly = Number(item.pricing?.minNightlyPrice ?? item.price ?? 0);
+  const nightly = Number(
+    item.pricing?.minNightlyPrice ?? item.minPackagePrice ?? item.price ?? 0
+  );
+  const promoInfo = computePromotionPricing(nightly, item.activePromotions);
+  const hasDiscount = promoInfo.discountAmount > 0 && promoInfo.discountedPrice < nightly;
+  const effectivePrice = hasDiscount ? promoInfo.discountedPrice : nightly;
+
   const hourly = Number(item.pricing?.hourlyBasePrice ?? item.pricing?.hourlyPrice ?? 0);
 
   const amenityNames = (item.amenityIds || [])
@@ -130,11 +183,18 @@ function normalizeAccommodation(item) {
     ]
       .filter(Boolean)
       .join(', '),
-    price: nightly,
+    price: effectivePrice,
+    originalPrice: nightly,
+    hasDiscount,
+    discountAmount: promoInfo.discountAmount,
+    discountBadge: promoInfo.discountBadge,
+    promoName: promoInfo.promoName,
     hourlyBasePrice: hourly,
     starRating: Number(item.specs?.starRating ?? 0),
     bookingModes: Array.isArray(item.bookingModes) ? item.bookingModes : [],
-    priceLabel: nightly > 0 ? `${formatVND(nightly)} / đêm` : 'Liên hệ giá phòng',
+    priceLabel: effectivePrice > 0 ? `${formatVND(effectivePrice)} / đêm` : 'Liên hệ giá phòng',
+    originalPriceLabel: nightly > 0 ? `${formatVND(nightly)} / đêm` : '',
+    discountAmountLabel: promoInfo.discountAmount > 0 ? `Giảm ${formatVND(promoInfo.discountAmount)}` : '',
     hourlyPrice:
       hourly > 0
         ? `Từ ${formatVND(hourly)} / giờ đầu • Qua đêm 19h–12h`
@@ -211,7 +271,6 @@ export default function GuesthousesPage() {
   const [savedIds, setSavedIds] = useState([]);
   const [onlySaved, setOnlySaved] = useState(false);
 
-  // State bộ lọc sidebar bên trái
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [budgetMin, setBudgetMin] = useState(MIN_BUDGET);
   const [budgetMax, setBudgetMax] = useState(MAX_BUDGET);
@@ -246,15 +305,20 @@ export default function GuesthousesPage() {
   }, [initialCategoryFromPath]);
 
   const syncQueryParams = (updates = {}) => {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(updates).forEach(([key, val]) => {
-      if (!val || val === 'ALL') {
-        next.delete(key);
-      } else {
-        next.set(key, val);
-      }
-    });
-    setSearchParams(next, { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        Object.entries(updates).forEach(([key, val]) => {
+          if (!val || val === 'ALL') {
+            next.delete(key);
+          } else {
+            next.set(key, val);
+          }
+        });
+        return next;
+      },
+      { replace: true }
+    );
   };
 
   const showToast = (message) => {
@@ -386,7 +450,6 @@ export default function GuesthousesPage() {
     setSearchParams({}, { replace: true });
   };
 
-  // Đếm số lượng cho các bộ lọc phổ biến theo loại hình hiện tại
   const popularCounts = useMemo(() => {
     const base = listings.filter((item) => (!stayType ? true : item.type === stayType));
     const hasText = (item, words) => {
@@ -428,11 +491,9 @@ export default function GuesthousesPage() {
       }
       if (!matchPriceRange(item.price, priceRange)) return false;
 
-      // Lọc ngân sách theo sidebar
       if (budgetMin > MIN_BUDGET && item.price < budgetMin) return false;
       if (budgetMax < MAX_BUDGET && item.price > budgetMax) return false;
 
-      // Các bộ lọc phổ biến
       const textBlob = `${item.title} ${item.description} ${item.address} ${item.amenities.join(' ')}`.toLowerCase();
       if (popularFilters.breakfast && !/ăn sáng|bữa sáng|breakfast/.test(textBlob)) return false;
       if (popularFilters.hourly && !(item.hourlyBasePrice > 0 || item.bookingModes.includes('HOURLY'))) {
@@ -571,7 +632,6 @@ export default function GuesthousesPage() {
           )}
         </div>
 
-        {/* Ngân sách mỗi đêm */}
         <div className="border-b border-slate-200 px-4 py-4">
           <p className="text-sm font-bold text-slate-900">Ngân sách của bạn (mỗi đêm)</p>
           <p className="mt-1 text-xs font-medium text-slate-600">
@@ -619,7 +679,6 @@ export default function GuesthousesPage() {
           </div>
         </div>
 
-        {/* Các bộ lọc phổ biến */}
         <div className="border-b border-slate-200 px-4 py-4">
           <p className="mb-3 text-sm font-bold text-slate-900">Các bộ lọc phổ biến</p>
           <div className="space-y-2.5">
@@ -646,7 +705,6 @@ export default function GuesthousesPage() {
           </div>
         </div>
 
-        {/* Bộ lọc thông minh */}
         <div className="px-4 py-4">
           <div className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Sparkles size={15} className="shrink-0 text-blue-600" />
@@ -666,13 +724,10 @@ export default function GuesthousesPage() {
         </div>
       </div>
     </aside>
-
-
   );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
-      {/* Toast thông báo */}
       <div className="pointer-events-none fixed right-4 top-5 z-50 flex w-full max-w-sm flex-col gap-2">
         {toasts.map((t) => (
           <div
@@ -684,7 +739,6 @@ export default function GuesthousesPage() {
         ))}
       </div>
 
-      {/* Banner đầu trang Khách Sạn, Homestay, Resort & Villa */}
       <section className="bg-gradient-to-br from-slate-900 via-teal-900 to-teal-700 pb-14 pt-10 text-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-slate-100 bg-white p-4 text-slate-800 shadow-xl sm:p-6">
@@ -767,19 +821,12 @@ export default function GuesthousesPage() {
         </div>
       </section>
 
-      {/* Nội dung chính: Sidebar trái + Danh sách kết quả */}
       <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          {/* Sidebar desktop */}
-          <div
-            className="hidden lg:col-span-3 lg:block"
-            style={{ height: 'stretch' }}
-          >
+          <div className="hidden lg:col-span-3 lg:block" style={{ height: 'stretch' }}>
             {sidebarContent}
           </div>
 
-
-          {/* Cột phải: Kết quả */}
           <div className="space-y-6 lg:col-span-9">
             {errorMsg && (
               <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 sm:text-sm">
@@ -914,6 +961,11 @@ export default function GuesthousesPage() {
                               <span className="rounded-lg bg-slate-900/80 px-2 py-0.5 text-[10px] font-bold text-white">
                                 {item.typeLabel}
                               </span>
+                              {item.hasDiscount && item.discountBadge && (
+                                <span className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                                  Ưu đãi {item.discountBadge}
+                                </span>
+                              )}
                             </div>
 
                             <button
@@ -980,17 +1032,31 @@ export default function GuesthousesPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-3.5 py-2.5">
-                          <span className="text-xs font-bold text-red-700 sm:text-sm">
-                            {item.priceLabel}
-                          </span>
+                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-3.5 py-2.5">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-red-700 sm:text-sm">
+                              {item.priceLabel}
+                            </div>
+                            {item.hasDiscount && item.originalPriceLabel && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="truncate font-medium text-slate-400 line-through">
+                                  {item.originalPriceLabel}
+                                </span>
+                                {item.discountAmountLabel && (
+                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                    {item.discountAmountLabel}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               goToDetailPage(item);
                             }}
-                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:bg-teal-700 active:scale-95"
                           >
                             Xem chi tiết →
                           </button>
@@ -1058,7 +1124,6 @@ export default function GuesthousesPage() {
         </div>
       </main>
 
-      {/* Drawer bộ lọc trên mobile */}
       {mobileFilterOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <button
