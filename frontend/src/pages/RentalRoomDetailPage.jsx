@@ -239,6 +239,8 @@ export default function RentalRoomDetailPage() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
 
+  const [showAllAmenitiesMobile, setShowAllAmenitiesMobile] = useState(false);
+
   const [viewDate, setViewDate] = useState(getDateOffset(1));
   const [viewSlot, setViewSlot] = useState('09:00 - 10:30');
   const [submitting, setSubmitting] = useState(false);
@@ -252,6 +254,7 @@ export default function RentalRoomDetailPage() {
       window.history.scrollRestoration = 'manual';
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    setShowAllAmenitiesMobile(false);
   }, [slug]);
 
   function showToast(message, isError = false) {
@@ -412,6 +415,17 @@ export default function RentalRoomDetailPage() {
   const otherFiltered = useMemo(
     () => otherRooms.filter((x) => x.id !== activeItem?.id).slice(0, 6),
     [otherRooms, activeItem?.id]
+  );
+
+  const normalizedDescription = useMemo(
+    () =>
+      String(activeItem?.description || '')
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join('\n'),
+    [activeItem?.description]
   );
 
   return (
@@ -734,6 +748,50 @@ export default function RentalRoomDetailPage() {
                   </div>
                 </div>
 
+                
+
+                {activeItem.amenities?.length > 0 && (
+                  <div>
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <h2 className="text-base font-extrabold text-slate-900">
+                        Tiện ích nổi bật
+                      </h2>
+                      {activeItem.amenities.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllAmenitiesMobile((prev) => !prev)}
+                          className="text-xs font-bold text-teal-700 hover:underline md:hidden"
+                        >
+                          {showAllAmenitiesMobile
+                            ? 'Thu gọn'
+                            : `Xem thêm (+${activeItem.amenities.length - 3})`}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {activeItem.amenities.map((am, idx) => {
+                        const hiddenOnMobile = !showAllAmenitiesMobile && idx >= 3;
+                        return (
+                          <span
+                            key={am.id}
+                            className={`inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50/80 px-3 py-1.5 text-xs font-semibold text-teal-800 ${
+                              hiddenOnMobile ? 'hidden md:inline-flex' : ''
+                            }`}
+                          >
+                            <AmenityIcon name={am.icon} size={14} className="text-teal-700" />
+                            <span>{am.name}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <LocationMapCard
+                  title={`Vị trí ${activeItem.title}`}
+                  address={activeItem.address}
+                  latitude={activeItem.latitude}
+                  longitude={activeItem.longitude}
+                />
                 <div>
                   <h2 className="mb-1 text-base font-extrabold text-slate-900">
                     Mô tả phòng &amp; vị trí
@@ -741,47 +799,35 @@ export default function RentalRoomDetailPage() {
                   <p className="mb-2 text-xs font-semibold text-teal-700 sm:text-sm">
                     Địa chỉ: {activeItem.address}
                   </p>
-                  <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">
-                    {String(activeItem.description || '')
-                      .replace(/\r\n/g, '\n')
-                      .split('\n')
-                      .map((line) => line.trim())
-                      .filter(Boolean)
-                      .map((line, idx) => (
-                        <p key={idx}>{line}</p>
-                      ))}
-                  </div>
+
+                  <details className="group">
+                    <summary className="relative cursor-pointer list-none text-sm leading-relaxed text-slate-600 [&::-webkit-details-marker]:hidden">
+                      <div className="relative">
+                        <div className="whitespace-pre-line line-clamp-3 group-open:line-clamp-none">
+                          {normalizedDescription}
+                        </div>
+
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-12 items-end justify-center bg-gradient-to-t from-white via-white/85 to-transparent pb-0.5 group-open:hidden">
+                          <span className="pointer-events-auto rounded-full border border-slate-200 bg-white/95 px-3 py-0.5 text-xs font-bold text-teal-700 shadow-2xs hover:underline">
+                            Xem thêm
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="mt-1.5 hidden text-xs font-bold text-teal-700 hover:underline group-open:inline-block">
+                        Thu gọn
+                      </span>
+                    </summary>
+                  </details>
                 </div>
-
-                {activeItem.amenities?.length > 0 && (
-                  <div>
-                    <h2 className="mb-2.5 text-base font-extrabold text-slate-900">
-                      Tiện ích nổi bật
-                    </h2>
-                    <div className="flex flex-wrap gap-2">
-                      {activeItem.amenities.map((am) => (
-                        <span
-                          key={am.id}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50/80 px-3 py-1.5 text-xs font-semibold text-teal-800"
-                        >
-                          <AmenityIcon name={am.icon} size={14} className="text-teal-700" />
-                          <span>{am.name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <LocationMapCard
-                  title={`Vị trí ${activeItem.title}`}
-                  address={activeItem.address}
-                  latitude={activeItem.latitude}
-                  longitude={activeItem.longitude}
-                />
+                
               </div>
 
               <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs">
+                <form
+                  onSubmit={handleViewingSubmit}
+                  className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-5 shadow-xs"
+                >
                   <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-3">
                     <div>
                       <div className="text-2xl font-extrabold text-red-700">
@@ -789,7 +835,7 @@ export default function RentalRoomDetailPage() {
                         <span className="text-xs font-medium text-slate-500">/tháng</span>
                       </div>
                       {activeItem.hasDiscount && activeItem.originalRent > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
                           <span className="font-medium text-slate-400 line-through">
                             {formatVND(activeItem.originalRent)}/tháng
                           </span>
@@ -798,141 +844,111 @@ export default function RentalRoomDetailPage() {
                           </span>
                         </div>
                       )}
-                      <div className="mt-0.5 text-xs text-slate-500">
-                        Điện {activeItem.electricityPrice} • Nước {activeItem.waterPrice}
-                      </div>
                     </div>
                     <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                      Không cọc online
+                      Còn {activeItem.availableRooms} phòng
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="rounded-xl border border-slate-200 bg-white p-2.5">
-                      <div className="text-slate-400">Diện tích</div>
-                      <div className="mt-0.5 font-bold text-slate-800">{activeItem.area} m²</div>
+                  <div className="space-y-1 text-xs text-slate-600">
+                    <div>
+                      Chủ trọ: <strong className="text-slate-800">{activeItem.hostName}</strong>
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-2.5">
-                      <div className="text-slate-400">Phòng trống</div>
-                      <div className="mt-0.5 font-bold text-slate-800">
-                        {activeItem.availableRooms} phòng
-                      </div>
+                    <div>
+                      Diện tích: <strong className="text-slate-800">{activeItem.area} m²</strong>
                     </div>
                   </div>
 
-                  <form onSubmit={handleViewingSubmit} className="space-y-3 pt-1">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label
-                          htmlFor="rental-view-date"
-                          className="mb-1 block text-xs font-bold text-slate-700"
-                        >
-                          Ngày xem *
-                        </label>
-                        <input
-                          id="rental-view-date"
-                          type="date"
-                          required
-                          value={viewDate}
-                          onChange={(e) => setViewDate(e.target.value)}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600 sm:text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="rental-view-slot"
-                          className="mb-1 block text-xs font-bold text-slate-700"
-                        >
-                          Khung giờ *
-                        </label>
-                        <select
-                          id="rental-view-slot"
-                          value={viewSlot}
-                          onChange={(e) => setViewSlot(e.target.value)}
-                          className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-teal-600 sm:text-sm"
-                        >
-                          <option value="09:00 - 10:30">09:00 - 10:30</option>
-                          <option value="14:00 - 15:30">14:00 - 15:30</option>
-                          <option value="17:30 - 19:00">17:30 - 19:00</option>
-                        </select>
-                      </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label
+                        htmlFor="viewing-date"
+                        className="mb-1 block text-xs font-bold text-slate-700"
+                      >
+                        Ngày hẹn xem phòng
+                      </label>
+                      <input
+                        id="viewing-date"
+                        type="date"
+                        min={getDateOffset(0)}
+                        value={viewDate}
+                        onChange={(e) => setViewDate(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+                      />
                     </div>
 
-                    <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs">
-                      <div className="font-bold text-slate-800">
-                        Hẹn xem phòng miễn phí • Không thu cọc online
-                      </div>
-                      <div className="mt-0.5 text-slate-600">
-                        Giá thuê:{' '}
-                        <strong className="text-teal-700">
-                          {formatVND(activeItem.monthlyRent)}/tháng
-                        </strong>
-                        {activeItem.hasDiscount && activeItem.originalRent > 0 && (
-                          <span className="ml-1.5 text-slate-400 line-through">
-                            {formatVND(activeItem.originalRent)}/tháng
-                          </span>
-                        )}
+                    <div>
+                      <label
+                        htmlFor="viewing-slot"
+                        className="mb-1 block text-xs font-bold text-slate-700"
+                      >
+                        Khung giờ xem phòng
+                      </label>
+                      <select
+                        id="viewing-slot"
+                        value={viewSlot}
+                        onChange={(e) => setViewSlot(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600"
+                      >
+                        <option value="09:00 - 10:30">09:00 - 10:30</option>
+                        <option value="10:30 - 12:00">10:30 - 12:00</option>
+                        <option value="14:00 - 15:30">14:00 - 15:30</option>
+                        <option value="16:00 - 17:30">16:00 - 17:30</option>
+                        <option value="18:00 - 19:30">18:00 - 19:30</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-60"
+                  >
+                    {submitting ? 'Đang gửi lịch hẹn...' : 'Đặt lịch xem phòng'}
+                  </button>
+
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    {activeItem.depositPolicy}
+                  </p>
+                </form>
+              </div>
+
+              
+            </div>
+          )}
+
+          {!loading && otherFiltered.length > 0 && (
+            <div className="border-t border-slate-200 px-5 py-6 sm:px-7">
+              <h2 className="mb-4 text-base font-extrabold text-slate-900">
+                Phòng trọ &amp; căn hộ tương tự
+              </h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {otherFiltered.map((room) => (
+                  <button
+                    key={room.id}
+                    type="button"
+                    onClick={() => navigate(`/rental-rooms/${room.slug || room.id}`)}
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-teal-500"
+                  >
+                    <img
+                      src={room.gallery?.[0]?.url || room.fallbackImage}
+                      alt={room.title}
+                      className="h-16 w-20 shrink-0 rounded-xl object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-bold text-slate-900">{room.title}</div>
+                      <div className="truncate text-xs text-slate-500">{room.address}</div>
+                      <div className="mt-0.5 text-xs font-extrabold text-teal-700">
+                        {formatVND(room.monthlyRent)}/tháng
                       </div>
                     </div>
-
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-teal-800 disabled:opacity-60"
-                    >
-                      {submitting ? 'Đang gửi lịch hẹn...' : 'Đặt lịch hẹn xem phòng'}
-                    </button>
-                  </form>
-                </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
         </div>
       </section>
-
-      {otherFiltered.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-          <h2 className="mb-4 text-lg font-extrabold text-slate-900">
-            Phòng trọ &amp; căn hộ khác
-          </h2>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {otherFiltered.map((room) => (
-              <article
-                key={room.id}
-                onClick={() => navigate(`/rental-rooms/${room.slug || room.id}`)}
-                className="cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:shadow-md"
-              >
-                <div className="relative">
-                  <img
-                    src={room.gallery?.[0]?.url || room.fallbackImage}
-                    alt={room.title}
-                    className="aspect-[16/10] w-full object-cover"
-                  />
-                  {room.hasDiscount && room.discountBadge && (
-                    <span className="absolute left-2.5 top-2.5 rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                      Ưu đãi {room.discountBadge}
-                    </span>
-                  )}
-                </div>
-                <div className="p-4">
-                  <div className="text-sm font-extrabold text-red-700">
-                    {formatVND(room.monthlyRent)}/tháng
-                  </div>
-                  {room.hasDiscount && room.originalRent > 0 && (
-                    <div className="text-[11px] font-medium text-slate-400 line-through">
-                      {formatVND(room.originalRent)}/tháng
-                    </div>
-                  )}
-                  <h3 className="mt-1 line-clamp-2 text-base font-bold text-slate-900">
-                    {room.title}
-                  </h3>
-                  <p className="mt-1 line-clamp-1 text-xs text-slate-500">{room.address}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

@@ -821,6 +821,11 @@ export default function Home() {
             />
 
             <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+              {item.hasDiscount && item.discountBadge && (
+                <span className="rounded-md bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs sm:text-[11px]">
+                  Ưu đãi {item.discountBadge}
+                </span>
+              )}
               <span className="rounded-md bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-xs sm:text-[11px]">
                 {item.categoryLabel}
               </span>
@@ -829,11 +834,7 @@ export default function Home() {
                   {primaryCheckIn}
                 </span>
               )}
-              {item.hasDiscount && item.discountBadge && (
-                <span className="rounded-md bg-rose-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-2xs sm:text-[11px]">
-                  Ưu đãi {item.discountBadge}
-                </span>
-              )}
+              
             </div>
 
             <button
@@ -1061,15 +1062,10 @@ export default function Home() {
           <section id="uu-dai-chop-nhoang" className="scroll-mt-20 sm:scroll-mt-24">
             <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-rose-500/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                <span className="inline-block rounded-lg bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-rose-700 sm:text-xs">
-                  ⚡ Flash Sale • Giảm sâu nhất
+                <span className="inline-block rounded-lg bg-rose-100 px-2.5 py-2 text-3xl font-bold uppercase tracking-wider text-rose-700 sm:text-xs">
+                  ⚡ Flash Sale • Ưu Đãi Cho Khách Hàng
                 </span>
-                <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
-                  Ưu đãi chớp nhoáng
-                </h2>
-                <p className="mt-0.5 text-xs font-semibold text-rose-700 sm:text-sm">
-                  {flashSaleListings.length} cơ sở lưu trú &amp; phòng trọ đang có mức giảm nổi bật
-                </p>
+                
               </div>
             </div>
 
@@ -1082,15 +1078,13 @@ export default function Home() {
         {/* 2. GỢI Ý CHO BẠN - LƯU TRÚ THEO ĐÊM */}
         {!loading && recommendedAccommodations.length > 0 && (
           <section id="goi-y-luu-tru" className="scroll-mt-20 sm:scroll-mt-24">
-            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-amber-500/25 pb-3.5 sm:flex-row sm:items-end">
+            <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                <span className="inline-block rounded-lg bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800 sm:text-xs">
-                  ★ Admin tuyển chọn
-                </span>
+                
                 <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                   Gợi ý cho bạn • Lưu trú theo đêm
                 </h2>
-                <p className="mt-0.5 text-xs font-semibold text-amber-800 sm:text-sm">
+                <p className="mt-0.5 text-xs font-semibold text-teal-600 sm:text-sm">
                   Khách sạn, Homestay &amp; Resort nổi bật được đề xuất trên trang chủ
                 </p>
               </div>
@@ -1114,9 +1108,7 @@ export default function Home() {
           <section id="goi-y-phong-tro" className="scroll-mt-20 sm:scroll-mt-24">
             <div className="mb-5 flex flex-col justify-between gap-2 border-b-2 border-teal-600/25 pb-3.5 sm:flex-row sm:items-end">
               <div>
-                <span className="inline-block rounded-lg bg-teal-100 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-teal-800 sm:text-xs">
-                  ★ Admin tuyển chọn
-                </span>
+                
                 <h2 className="mt-1.5 text-xl font-extrabold text-slate-900 sm:text-2xl lg:text-3xl">
                   Gợi ý cho bạn • Phòng trọ &amp; Căn hộ
                 </h2>

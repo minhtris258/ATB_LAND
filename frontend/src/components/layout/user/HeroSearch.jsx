@@ -46,7 +46,7 @@ export default function HeroSearch({
   }, []);
 
   const categoryTabs = [
-    { key: 'ALL', label: `Tất cả (${totalListings})` },
+    { key: 'ALL', label: `Tất cả` },
     { key: 'ROOM', label: 'Phòng trọ & Căn hộ' },
     { key: 'HOMESTAY', label: 'Homestay' },
     { key: 'HOTEL', label: 'Khách sạn' },
@@ -71,7 +71,7 @@ export default function HeroSearch({
           />
         ))}
         {/* Lớp phủ gradient giúp chữ và form nổi bật */}
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-teal-900/65 to-slate-900/75" />
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-teal-900/65 to-slate-900/75"/>
       </div>
 
       {/* Nội dung chính */}
